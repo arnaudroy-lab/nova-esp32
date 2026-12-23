@@ -10,6 +10,7 @@
 #include "freertos/idf_additions.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "sound.h"
 
 static const char *TAG = "playback";
 
@@ -124,6 +125,18 @@ static void playback_task(void *arg)
             }
         }
         xSemaphoreGive(s_lock);
+
+        // Les petits sons passent par cette tâche, seule maîtresse du haut-parleur ; la réponse prime.
+        if (playing) {
+            sound_stop();
+        } else if (!finished) {
+            const int tone = sound_next(samples, 256);
+            if (tone > 0) {
+                audio_set_output(true);
+                audio_write(samples, tone);
+                continue;
+            }
+        }
 
         if (got > 0) {
             audio_set_output(true);

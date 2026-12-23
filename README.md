@@ -16,6 +16,16 @@ Au premier démarrage, ou si le réseau enregistré ne répond pas, le visage pa
 
 Pour changer seulement la clé, laisser le réseau sur « Garder le réseau actuel ». Un réseau n'est enregistré qu'après une connexion réussie. Si le réseau connu ne répondait pas au démarrage, la carte le réessaie toutes les 30 secondes tant que personne n'est connecté au portail.
 
+Une fois la carte sur le réseau de la maison, la même page reste accessible à son adresse IP. Glisser sur l'écran pour régler le volume affiche l'adresse et le code demandé par la page. Ce code change à chaque démarrage, sauf si un mot de passe est défini dans la section « Accès » de la page (8 à 32 caractères, sans accents) ; il n'est alors plus affiché. En cas d'oubli, démarrer la carte hors de portée du Wi-Fi : la page du réseau « Nova » ne le demande pas et permet d'en changer. La page est en HTTP : quelqu'un d'autre sur le réseau de la maison pourrait intercepter ce qui y est saisi.
+
+La page a aussi une section « Émotions » : douze boutons qui déclenchent chacun une expression pendant quelques secondes. Ils sont refusés pendant une conversation.
+
+La section « Contrôles » permet de mettre la carte en veille et de désactiver « Hey Nova ». Désactivé, le micro reste coupé au repos et après une réponse ; maintenir l'écran permet toujours de parler. Le choix est conservé après extinction.
+
+La section « Discuter » envoie une question tapée ; Nova répond à voix haute, sans rouvrir le micro ensuite. La réponse n'est pas affichée en texte.
+
+Chaque émotion déclenchée par un geste ou par la page s'accompagne d'un petit son, au volume réglé (0 % les coupe). Les expressions choisies par Gemini pendant une conversation restent silencieuses.
+
 Le Wi-Fi de réglage est protégé en WPA2 ; la page reste en HTTP à l'intérieur de ce réseau. La clé et le mot de passe sont stockés sans chiffrement sur la carte : utiliser une clé dédiée à cet appareil, avec un plafond de dépense.
 
 ## Utilisation
@@ -33,7 +43,7 @@ Le Wi-Fi de réglage est protégé en WPA2 ; la page reste en HTTP à l'intérie
 | Secouer pendant plus d'une seconde | Vertige, yeux en spirale |
 | Secouer trois fois en moins de 30 s | Air boudeur |
 | Tenir la carte tête en bas | Petites pupilles qui tremblent, gouttes de sueur |
-| Glisser franchement vers le haut ou le bas | Volume, par pas de 10 %, mémorisé ; l'adresse IP de la carte s'affiche dessous |
+| Glisser franchement vers le haut ou le bas | Volume, par pas de 10 %, mémorisé ; l'adresse IP de la carte et le code des réglages s'affichent dessous |
 | BOOT, appui court | Émotion suivante |
 | BOOT, appui long | Rouvre le réglage Wi-Fi |
 | PWR, appui long | Extinction sur batterie |
@@ -57,6 +67,8 @@ L'heure et les phrases échangées ne sont pas affichées. L'heure reste tenue p
 | `main/face.c` | Visage, animations, gestes tactiles, jauge de volume |
 | `main/gestures.c` | Détection de la caresse, des secousses et de la tête en bas |
 | `main/net.c` | Wi-Fi et portail de réglage |
+| `main/sound.c` | Sons des émotions |
+| `main/web_page.h` | Apparence de la page de réglage et des boutons d'émotion |
 
 Toutes les 10 secondes, le journal donne les images par seconde, la SRAM libre, son minimum et le plus grand bloc disponible. Les images ne sont comptées que lorsque l'écran change.
 

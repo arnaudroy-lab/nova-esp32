@@ -180,6 +180,7 @@ void app_main(void)
 
     ESP_ERROR_CHECK(audio_init());
     audio_set_volume(settings_load_volume(AUDIO_VOLUME_DEFAULT));
+    wake_set_enabled(settings_load_wake());
     // L'heure doit être prête avant la première question vocale.
     ESP_ERROR_CHECK(clock_start());
     // Le Wi-Fi démarre avant le détecteur de réveil, qui réserve beaucoup de RAM interne.

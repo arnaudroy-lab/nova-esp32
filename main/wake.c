@@ -24,6 +24,7 @@ static int s_feed_chunk;
 static int s_feed_fill;
 static bool s_ready;
 static volatile bool s_detected;
+static volatile bool s_enabled = true;
 static int64_t s_last_detect_us;
 
 // Le micro fournit 24 kHz. On interpole vers 16 kHz pour WakeNet.
@@ -188,6 +189,17 @@ void wake_feed(const int16_t *samples, int count)
         }
         s_prev = current;
     }
+}
+
+void wake_set_enabled(bool enabled)
+{
+    s_enabled = enabled;
+    s_detected = false;
+}
+
+bool wake_enabled(void)
+{
+    return s_enabled;
 }
 
 bool wake_take(void)

@@ -10,6 +10,7 @@ idf_component_register(
         "voice.c"
         "gemini.c"
         "playback.c"
+        "sound.c"
         "wake.c"
         "imu.c"
         "presence.c"

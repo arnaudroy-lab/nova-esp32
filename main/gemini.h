@@ -27,6 +27,9 @@ void gemini_audio_reset(void);
 // Échantillons à 24 kHz, 100 ms au plus.
 void gemini_send_audio(const int16_t *samples, int count);
 
+// Envoie une question écrite et attend une réponse parlée. Faux sans session.
+bool gemini_send_question(const char *text);
+
 bool gemini_reply_pending(void);
 // Vrai si la réponse attendue ne donne plus de nouvelles.
 bool gemini_reply_stalled(void);

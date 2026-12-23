@@ -9,6 +9,8 @@
 #define SETTINGS_SSID_MAX 32
 #define SETTINGS_PASS_MAX 64
 #define SETTINGS_KEY_MAX 256
+#define SETTINGS_ACCESS_MIN 8
+#define SETTINGS_ACCESS_MAX 32
 
 esp_err_t settings_init(void);
 bool settings_has_wifi(void);
@@ -20,3 +22,9 @@ esp_err_t settings_load_gemini(char *key, size_t key_len);
 esp_err_t settings_save_gemini(const char *key);
 uint8_t settings_load_volume(uint8_t fallback);
 esp_err_t settings_save_volume(uint8_t volume);
+// Écoute de « Hey Nova » ; activée tant que rien n'est enregistré.
+bool settings_load_wake(void);
+esp_err_t settings_save_wake(bool enabled);
+// Mot de passe de la page de réglage ; une chaîne vide l'efface.
+esp_err_t settings_load_access(char *pass, size_t pass_len);
+esp_err_t settings_save_access(const char *pass);

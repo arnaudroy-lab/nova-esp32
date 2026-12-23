@@ -18,6 +18,7 @@
 #include "playback.h"
 #include "presence.h"
 #include "settings.h"
+#include "sound.h"
 #include "wake.h"
 
 static const char *TAG = "voice";
@@ -38,6 +39,7 @@ static const char *TAG = "voice";
 #define WAKE_BIT BIT1
 #define DROP_BIT BIT2
 #define FOLLOW_BIT BIT3
+#define TEXT_BIT BIT4
 #define TURN_BITS (TALK_BIT | WAKE_BIT | DROP_BIT | FOLLOW_BIT)
 
 static EventGroupHandle_t s_events;
@@ -55,6 +57,9 @@ static volatile int64_t s_error_until_us;
 // La lecture NVS coupe le cache flash. Les tâches dont la pile est en PSRAM
 // ne doivent donc pas appeler voice_can_talk() : elles lisent ce drapeau.
 static volatile bool s_can_talk;
+static char s_question[VOICE_QUESTION_MAX + 1];
+// Une réponse à une question écrite ne rouvre pas le micro : la personne est devant son clavier.
+static volatile bool s_typed;
 
 static void show_face(face_state_t state)
 {
@@ -107,7 +112,10 @@ static void arm_follow_up(void)
 static void reply_over(void)
 {
     // Pas d'humeur avant l'écoute de la suite : elle faisait clignoter l'écran.
-    if (s_can_talk && gemini_ready()) {
+    // Micro coupé à la demande : pas d'écoute de la suite non plus.
+    const bool typed = s_typed;
+    s_typed = false;
+    if (s_can_talk && gemini_ready() && wake_enabled() && !typed) {
         arm_follow_up();
     } else {
         presence_show_mood(s_reply_face);
@@ -284,8 +292,13 @@ static void capture_task(void *arg)
             show_error("Pas de réponse", "Réessaie dans un instant");
         }
 
-        // Pendant la réponse, le micro reste coupé : les deux ne marchent pas ensemble.
-        if (playback_active()) {
+        // Parler passe avant le petit son en cours.
+        if ((xEventGroupGetBits(s_events) & TALK_BIT) != 0) {
+            sound_stop();
+        }
+
+        // Pendant la réponse ou un son, le micro reste coupé : les deux ne marchent pas ensemble.
+        if (playback_active() || sound_active()) {
             audio_set_input(false);
             // Le détecteur doit continuer à recevoir des trames, même silencieuses.
             if (wake_ready()) {
@@ -302,6 +315,15 @@ static void capture_task(void *arg)
         if (!talking && !capturing) {
             if (!wake_ready()) {
                 vTaskDelay(pdMS_TO_TICKS(40));
+                continue;
+            }
+            if (!wake_enabled()) {
+                audio_set_input(false);
+                // Le détecteur doit continuer à recevoir des trames, même silencieuses.
+                int16_t silence[256] = {0};
+                wake_feed(silence, 256);
+                wake_take();
+                vTaskDelay(pdMS_TO_TICKS(20));
                 continue;
             }
             audio_set_input(true);
@@ -349,6 +371,7 @@ static void capture_task(void *arg)
             s_turn_open = false;
             s_had_session = gemini_ready();
             const EventBits_t started = xEventGroupGetBits(s_events);
+            s_typed = false;
             // Hey Nova et la suite d'une réponse se terminent pareil : un silence clôt la phrase.
             wake_turn = (started & (WAKE_BIT | FOLLOW_BIT)) != 0;
             if ((started & FOLLOW_BIT) != 0) {
@@ -538,6 +561,25 @@ static void capture_task(void *arg)
     }
 }
 
+// Depuis link_task : l'ouverture de la session lit la clé en NVS.
+static void ask_typed_question(void)
+{
+    voice_interrupt();
+    s_typed = true;
+    s_reply_face = FACE_IDLE;
+    s_error_until_us = 0;
+    if (lvgl_port_lock(200)) {
+        face_note_activity();
+        face_set_state(FACE_THINKING);
+        face_set_banner(NULL, NULL);
+        lvgl_port_unlock();
+    }
+    if ((!gemini_ready() && !gemini_open()) || !gemini_send_question(s_question)) {
+        s_typed = false;
+        show_error("Gemini injoignable", "Réessaie dans un instant");
+    }
+}
+
 static void link_task(void *arg)
 {
     (void)arg;
@@ -559,6 +601,9 @@ static void link_task(void *arg)
         if (s_can_talk && net_is_online() && !gemini_ready() && (xEventGroupGetBits(s_events) & TALK_BIT) != 0) {
             gemini_open();
         }
+        if ((xEventGroupClearBits(s_events, TEXT_BIT) & TEXT_BIT) != 0) {
+            ask_typed_question();
+        }
         // Le volume n'est écrit qu'une fois le doigt arrêté, pour ménager la flash.
         const int volume = audio_get_volume();
         stable = volume == last_volume ? stable + 1 : 0;
@@ -574,6 +619,16 @@ static void link_task(void *arg)
 bool voice_can_talk(void)
 {
     return net_is_online() && settings_has_gemini();
+}
+
+bool voice_ask_text(const char *text)
+{
+    if (s_events == NULL || !s_can_talk || (xEventGroupGetBits(s_events) & (TALK_BIT | TEXT_BIT)) != 0) {
+        return false;
+    }
+    strlcpy(s_question, text, sizeof(s_question));
+    xEventGroupSetBits(s_events, TEXT_BIT);
+    return true;
 }
 
 bool voice_interrupt(void)

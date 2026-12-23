@@ -1,0 +1,120 @@
+#pragma once
+
+// Morceaux de la page de réglage, envoyés l'un après l'autre : la page entière n'a jamais à tenir
+// en RAM. Tout est intégré, car le Wi-Fi de réglage n'a pas d'accès à Internet.
+
+#define PAGE_HEAD \
+    "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\">" \
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" \
+    "<meta name=\"color-scheme\" content=\"dark\"><title>Nova</title><style>" \
+    "*{box-sizing:border-box}" \
+    "body{margin:0;padding:24px 16px 48px;font:16px/1.45 system-ui,-apple-system,sans-serif;color:#eaf2ff;" \
+    "background:radial-gradient(120% 80% at 50% 0,#17315c 0,#0a1122 60%) #0a1122;min-height:100vh}" \
+    "main{max-width:440px;margin:0 auto}" \
+    "header{text-align:center;margin-bottom:24px}" \
+    ".face{display:inline-flex;gap:12px;align-items:center;justify-content:center;width:88px;height:88px;" \
+    "border-radius:50%;background:#132748;box-shadow:0 0 40px #2f7bff55}" \
+    ".face i{width:18px;height:28px;border-radius:50%;background:#8fd3ff;box-shadow:0 0 12px #8fd3ff;" \
+    "animation:blink 4s infinite}" \
+    "@keyframes blink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.1)}}" \
+    "h1{margin:12px 0 0;font-size:28px;letter-spacing:.04em}" \
+    "h2{margin:0 0 14px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:#8fb4e8}" \
+    "header p{margin:4px 0 0;color:#9db0d0}" \
+    "section{background:#ffffff0d;border:1px solid #ffffff17;border-radius:20px;padding:18px;margin-bottom:16px}" \
+    "label{display:block;margin-bottom:14px;font-size:14px;color:#b9c9e6}" \
+    "input,select{display:block;width:100%;margin-top:6px;padding:12px 14px;font:inherit;color:#eaf2ff;" \
+    "background:#0c1830;border:1px solid #2a426b;border-radius:12px}" \
+    "input:focus,select:focus,button:focus-visible{outline:2px solid #5aa9ff;outline-offset:2px}" \
+    "button{width:100%;padding:13px;font:inherit;font-weight:600;color:#04101f;cursor:pointer;border:0;" \
+    "border-radius:12px;background:linear-gradient(135deg,#8fd3ff,#5a9bff)}" \
+    "button:active{transform:scale(.97)}" \
+    ".grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}" \
+    ".grid button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 4px;font-size:13px;" \
+    "font-weight:500;color:#eaf2ff;background:#13264a;border:1px solid #2a426b}" \
+    ".grid button span{font-size:28px}" \
+    ".grid button.on{background:#2b5cab;border-color:#8fd3ff}" \
+    "#chat{display:flex;gap:8px}#chat input{margin:0;flex:1;min-width:0}#chat button{width:auto;padding:0 18px}" \
+    "#log{list-style:none;margin:0;padding:0;max-height:220px;overflow-y:auto}" \
+    "#log li{width:fit-content;max-width:85%;margin:0 0 8px auto;padding:9px 13px;background:#2b5cab;" \
+    "border-radius:16px 16px 4px 16px;overflow-wrap:anywhere}" \
+    ".row{display:grid;grid-template-columns:1fr 1fr;gap:10px}" \
+    "#voice[data-on=\"0\"]{color:#eaf2ff;background:#3a2433;border:1px solid #6b3446}" \
+    ".ghost{color:#ff9b9b;background:transparent;border:1px solid #6b3446}" \
+    ".hint{margin:10px 0 0;min-height:1.45em;font-size:14px;color:#9db0d0;text-align:center}" \
+    "</style></head><body><main><header><div class=\"face\"><i></i><i></i></div><h1>Nova</h1>"
+
+#define PAGE_TAIL "</main></body></html>"
+
+#define EMOTION_BUTTON(name, icon, label) \
+    "<button type=\"button\" data-e=\"" name "\"><span>" icon "</span>" label "</button>"
+
+#define PAGE_CONTROLS(on, label) \
+    "<p>Assistant de bureau</p></header><section><h2>Contrôles</h2><div class=\"row\">" \
+    "<button type=\"button\" id=\"voice\" data-on=\"" on "\">" label "</button>" \
+    "<button type=\"button\" id=\"sleep\">Mettre en veille</button></div>" \
+    "<p class=\"hint\" id=\"ctl\" role=\"status\">Sans « Hey Nova », maintiens l'écran pour parler.</p></section>"
+
+#define PAGE_EMOTIONS \
+    "<section><h2>Discuter</h2><ul id=\"log\"></ul><form id=\"chat\">" \
+    "<input id=\"q\" maxlength=\"200\" autocomplete=\"off\" enterkeyhint=\"send\" placeholder=\"Écris ta question\" " \
+    "aria-label=\"Ta question\"><button type=\"submit\">Envoyer</button></form>" \
+    "<p class=\"hint\" id=\"said\" role=\"status\">Nova répond à voix haute.</p></section>" \
+    "<section><h2>Émotions</h2><div class=\"grid\" id=\"emotions\">" \
+    EMOTION_BUTTON("happy", "😊", "Joie") \
+    EMOTION_BUTTON("sad", "😢", "Tristesse") \
+    EMOTION_BUTTON("surprised", "😮", "Surprise") \
+    EMOTION_BUTTON("angry", "😠", "Colère") \
+    EMOTION_BUTTON("sleepy", "😴", "Sommeil") \
+    EMOTION_BUTTON("confused", "😕", "Confusion") \
+    EMOTION_BUTTON("love", "😍", "Cœurs") \
+    EMOTION_BUTTON("dizzy", "😵‍💫", "Vertige") \
+    EMOTION_BUTTON("sulk", "😒", "Boudeur") \
+    EMOTION_BUTTON("upside", "🙃", "Tête en bas") \
+    EMOTION_BUTTON("yawn", "🥱", "Bâillement") \
+    EMOTION_BUTTON("wink", "😉", "Clin d'œil") \
+    "</div><p class=\"hint\" id=\"msg\" role=\"status\">Touche un bouton, Nova réagit.</p></section>" \
+    "<section><h2>Réglages</h2><form method=\"post\" action=\"/save\">"
+
+// Le formulaire « Oublier » suit ces morceaux : le champ caché du code s'insère entre les deux.
+#define PAGE_FIELDS \
+    "<label>Nom, si absent de la liste<input name=\"ssid_manual\" maxlength=\"32\"></label>" \
+    "<label>Mot de passe<input name=\"pass\" type=\"password\" maxlength=\"64\"></label>" \
+    "<label>Clé Google AI Studio pour Gemini<input name=\"gkey\" type=\"password\" maxlength=\"256\" " \
+    "placeholder=\"Vide : garder la clé actuelle\"></label>" \
+    "<button type=\"submit\">Enregistrer</button></form></section>" \
+    "<form method=\"post\" action=\"/forget\" onsubmit=\"return confirm('Oublier le réseau Wi-Fi ?')\">"
+
+// Le formulaire du mot de passe suit « Oublier » ; le champ caché du code s'insère dans chacun.
+#define PAGE_ACCESS \
+    "<button type=\"submit\" class=\"ghost\">Oublier le Wi-Fi</button></form>" \
+    "<section style=\"margin-top:16px\"><h2>Accès</h2><form method=\"post\" action=\"/password\">" \
+    "<label>Nouveau mot de passe de cette page<input name=\"newpass\" type=\"password\" minlength=\"8\" " \
+    "maxlength=\"32\" autocomplete=\"new-password\" placeholder=\"8 caractères au moins\"></label>" \
+    "<button type=\"submit\">Définir</button>" \
+    "<button type=\"submit\" name=\"reset\" value=\"1\" formnovalidate class=\"ghost\" style=\"margin-top:10px\">" \
+    "Revenir au code de l'écran</button>"
+
+// Le code vient du champ caché ; il n'existe pas sur le Wi-Fi de réglage.
+#define PAGE_SCRIPT \
+    "</form></section><script>" \
+    "const $=i=>document.getElementById(i),code=document.querySelector('input[name=code]');" \
+    "async function send(url,data,out,done){try{const r=await fetch(url,{method:'POST'," \
+    "body:new URLSearchParams({code:code?code.value:'',...data})});" \
+    "if(r.ok){done();return}" \
+    "out.textContent=r.status==409?'Nova est occupée, réessaie dans un instant.'" \
+    ":r.status==503?'Voix indisponible : vérifie le Wi-Fi et la clé Gemini.'" \
+    ":'Code refusé : recharge la page et saisis le nouveau code.'}" \
+    "catch(_){out.textContent='Nova ne répond pas.'}}" \
+    "$('emotions').onclick=e=>{const b=e.target.closest('button');if(!b)return;" \
+    "send('/emotion',{name:b.dataset.e},$('msg'),()=>{$('msg').textContent=b.lastChild.textContent+' !';" \
+    "b.classList.add('on');setTimeout(()=>b.classList.remove('on'),600)})};" \
+    "$('voice').onclick=()=>{const v=$('voice'),on=v.dataset.on!='1';" \
+    "send('/action',{name:on?'voice_on':'voice_off'},$('ctl'),()=>{v.dataset.on=on?'1':'0';" \
+    "v.textContent='Hey Nova : '+(on?'activé':'désactivé');" \
+    "$('ctl').textContent=on?'Nova écoute « Hey Nova ».':'Micro coupé au repos. Maintiens l\\'écran pour parler.'})};" \
+    "$('sleep').onclick=()=>send('/action',{name:'sleep'},$('ctl'),()=>{$('ctl').textContent='Nova s\\'endort.'});" \
+    "$('chat').onsubmit=e=>{e.preventDefault();const q=$('q'),text=q.value.trim();if(!text)return;" \
+    "send('/chat',{text},$('said'),()=>{const li=document.createElement('li');li.textContent=text;" \
+    "$('log').append(li);$('log').scrollTop=$('log').scrollHeight;q.value='';" \
+    "$('said').textContent='Envoyé : écoute Nova.'})};" \
+    "</script>"

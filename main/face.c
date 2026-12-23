@@ -2,6 +2,8 @@
 #include "audio.h"
 #include "gestures.h"
 #include "net.h"
+#include "sound.h"
+#include "wake.h"
 #include "voice.h"
 
 #include "esp_heap_caps.h"
@@ -31,6 +33,8 @@ static const char *TAG = "face";
 #define EYE_PX 148
 #define EYE_CENTER_X 82
 #define EYE_CENTER_Y -28
+#define BROW_W 92
+#define BROW_H 38
 #define PUPIL_TRAVEL 22
 // Glissement : distance avant de le distinguer d'un maintien, puis course d'un cran.
 #define SWIPE_START_PX 36
@@ -128,6 +132,7 @@ static bool s_wink_left;
 static int64_t s_react_until_us;
 static uint8_t *s_spiral;
 static lv_obj_t *s_wink_arc;
+static lv_obj_t *s_brows[2];
 static lv_obj_t *s_particles[PARTICLES];
 static lv_image_dsc_t s_heart_dsc;
 static lv_image_dsc_t s_zed_dsc;
@@ -166,7 +171,7 @@ static face_pose_t pose_for_state(face_state_t state)
     case FACE_SURPRISED:
         return (face_pose_t){ 48, 80, 0, -6, 0, 0, -18, 0, 0, MOUTH_O, 30, 30, 0, 0, 0 };
     case FACE_ANGRY:
-        return (face_pose_t){ 38, 28, 0, 4, 22, 0, 10, 24, 0, MOUTH_FLAT, 44, 8, 0, 0, 0 };
+        return (face_pose_t){ 38, 28, 0, 4, 34, 0, 10, 24, 0, MOUTH_FROWN, 56, 28, 0, 0, 0 };
     case FACE_SLEEPY:
         return (face_pose_t){ 36, 50, 0, 8, 62, 0, 6, -8, 0, MOUTH_FLAT, 26, 7, 0, 0, 0 };
     case FACE_CONFUSED:
@@ -905,9 +910,12 @@ static void show_volume(int volume)
     lv_obj_set_hidden(s_volume_label, false);
     char ip[16];
     const bool has_ip = net_get_ip(ip, sizeof(ip));
-    lv_label_set_text_fmt(s_ip_label, "%s%s", has_ip ? "IP " : "", has_ip ? ip : "Hors ligne");
+    const char *code = net_get_code();
+    lv_label_set_text_fmt(s_ip_label, "%s%s%s%s%s", has_ip ? "IP " : "", has_ip ? ip : "Hors ligne",
+                          code ? "\nCode " : "", code ? code : "", wake_enabled() ? "" : "\nHey Nova coupé");
     lv_obj_set_hidden(s_ip_label, false);
-    s_volume_until_us = esp_timer_get_time() + 1200000;
+    // Assez long pour recopier l'adresse et le code.
+    s_volume_until_us = esp_timer_get_time() + 5000000;
 }
 
 static void track_swipe(void)
@@ -1157,6 +1165,11 @@ void face_set_state(face_state_t state)
         lv_obj_align(s_wink_arc, LV_ALIGN_CENTER, s_wink_left ? -EYE_CENTER_X : EYE_CENTER_X, EYE_CENTER_Y + 20);
         lv_obj_set_hidden(s_wink_arc, state != FACE_WINK);
     }
+    for (int i = 0; i < 2; i++) {
+        if (s_brows[i] != NULL) {
+            lv_obj_set_hidden(s_brows[i], state != FACE_ANGRY);
+        }
+    }
     // Les spirales n'ont pas de chemin de retour : on force le prochain dessin de l'iris.
     s_eye_lid = -1;
     if (state == FACE_IDLE || state == FACE_SLEEPY) {
@@ -1171,6 +1184,7 @@ bool face_react(face_state_t state, int duration_ms)
         return false;
     }
     face_set_state(state);
+    sound_play(state);
     if (duration_ms > 0) {
         s_react_until_us = esp_timer_get_time() + (int64_t)duration_ms * 1000;
     }
@@ -1290,6 +1304,19 @@ void face_create(void)
     lv_obj_align(s_wink_arc, LV_ALIGN_CENTER, EYE_CENTER_X, EYE_CENTER_Y + 20);
     lv_obj_set_hidden(s_wink_arc, true);
 
+    // Sourcils obliques, visibles seulement en colère : sans eux, elle ressemblait au repos.
+    static const lv_point_precise_t brow_left[] = { { 0, 0 }, { BROW_W, BROW_H } };
+    static const lv_point_precise_t brow_right[] = { { 0, BROW_H }, { BROW_W, 0 } };
+    for (int i = 0; i < 2; i++) {
+        s_brows[i] = lv_line_create(s_face);
+        lv_line_set_points(s_brows[i], i == 0 ? brow_left : brow_right, 2);
+        lv_obj_set_style_line_width(s_brows[i], 18, 0);
+        lv_obj_set_style_line_rounded(s_brows[i], true, 0);
+        lv_obj_set_style_line_color(s_brows[i], lv_color_hex(FACE_INK), 0);
+        lv_obj_align(s_brows[i], LV_ALIGN_CENTER, i == 0 ? -EYE_CENTER_X : EYE_CENTER_X, EYE_CENTER_Y - 68);
+        lv_obj_set_hidden(s_brows[i], true);
+    }
+
     s_mouth_bar = lv_obj_create(s_face);
     lv_obj_remove_style_all(s_mouth_bar);
     lv_obj_set_style_bg_color(s_mouth_bar, lv_color_hex(FACE_INK), 0);
@@ -1365,6 +1392,7 @@ void face_create(void)
     s_ip_label = lv_label_create(screen);
     lv_obj_set_style_text_font(s_ip_label, &font_fr_16, 0);
     lv_obj_set_style_text_color(s_ip_label, lv_color_hex(FACE_INK), 0);
+    lv_obj_set_style_text_align(s_ip_label, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s_ip_label, LV_ALIGN_TOP_MID, 0, 60);
     lv_obj_set_hidden(s_ip_label, true);
 

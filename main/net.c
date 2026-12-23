@@ -18,8 +18,12 @@
 #include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "lwip/sockets.h"
+#include "presence.h"
 #include <sys/time.h>
 #include "settings.h"
+#include "voice.h"
+#include "wake.h"
+#include "web_page.h"
 
 static const char *TAG = "net";
 
@@ -48,6 +52,9 @@ static bool s_have_sta;
 // Vrai si le portail s'est ouvert faute de réseau, pas à la demande de l'utilisateur.
 static bool s_portal_fallback;
 static char s_ap_pass[AP_PASS_LEN + 1];
+// Code demandé par la page sur le réseau de la maison : celui choisi, sinon le code tiré au démarrage.
+static char s_access[SETTINGS_ACCESS_MAX + 1];
+static bool s_access_custom;
 
 static void show_banner(const char *title, const char *detail)
 {
@@ -197,40 +204,96 @@ static void append_networks(char *page, size_t page_len)
     strlcat(page, "</select></label>", page_len);
 }
 
-static esp_err_t page_get(httpd_req_t *req)
+// Sur le Wi-Fi de la maison, tout l'appartement voit la page : le code de l'écran est exigé. Sur le
+// Wi-Fi « Nova », le mot de passe du point d'accès suffit déjà. s_online couvre l'instant où la
+// maison est retrouvée alors que le portail n'est pas encore fermé.
+static void load_access(void)
 {
-    char *page = calloc(1, 5120);
-    if (page == NULL) {
+    s_access_custom = settings_load_access(s_access, sizeof(s_access)) == ESP_OK && s_access[0] != '\0';
+    if (!s_access_custom) {
+        strlcpy(s_access, s_ap_pass, sizeof(s_access));
+    }
+}
+
+static bool need_code(void)
+{
+    return !s_setup || s_online;
+}
+
+// Le code voyage dans chaque formulaire plutôt que dans un cookie ou l'authentification du
+// navigateur : un site tiers ne peut donc pas envoyer un formulaire à notre place.
+static bool code_ok(const char *body)
+{
+    if (!need_code()) {
+        return true;
+    }
+    // Une place de plus que le maximum : une saisie trop longue ne doit pas passer une fois tronquée.
+    char code[SETTINGS_ACCESS_MAX + 2];
+    form_value(body, "code", code, sizeof(code));
+    if (strcmp(code, s_access) == 0) {
+        return true;
+    }
+    // Le serveur traite une requête à la fois : la pause borne le rythme des essais.
+    vTaskDelay(pdMS_TO_TICKS(1000));
+    return false;
+}
+
+static void send_message_page(httpd_req_t *req, const char *message)
+{
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_sendstr_chunk(req, PAGE_HEAD "<p>");
+    httpd_resp_sendstr_chunk(req, message);
+    httpd_resp_sendstr_chunk(req, "</p></header>" PAGE_TAIL);
+    httpd_resp_sendstr_chunk(req, NULL);
+}
+
+static esp_err_t send_code_form(httpd_req_t *req, const char *message)
+{
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_sendstr_chunk(req, PAGE_HEAD "<p>");
+    httpd_resp_sendstr_chunk(req, message);
+    httpd_resp_sendstr_chunk(req,
+                             "</p></header><section><form method=\"post\" action=\"/open\">"
+                             "<label>Ton mot de passe, ou le code affiché sur l'écran sous le volume"
+                             "<input name=\"code\" type=\"password\" maxlength=\"32\" autocomplete=\"current-password\"></label>"
+                             "<button type=\"submit\">Ouvrir</button></form></section>" PAGE_TAIL);
+    return httpd_resp_sendstr_chunk(req, NULL);
+}
+
+#define NETWORKS_SIZE 4096
+
+// code est vide sur le Wi-Fi de réglage ; sinon il repart avec chaque formulaire.
+static esp_err_t send_settings_page(httpd_req_t *req, const char *code)
+{
+    // Un mot de passe choisi peut contenir des guillemets : échappé, au pire six caractères chacun.
+    char hidden[260] = "";
+    if (code[0] != '\0') {
+        char safe[SETTINGS_ACCESS_MAX * 6 + 8];
+        html_escape(code, safe, sizeof(safe));
+        snprintf(hidden, sizeof(hidden), "<input type=\"hidden\" name=\"code\" value=\"%s\">", safe);
+    }
+    char *networks = calloc(1, NETWORKS_SIZE);
+    if (networks == NULL) {
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "mémoire");
         return ESP_FAIL;
     }
-
-    strlcpy(page,
-            "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\">"
-            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-            "<title>Nova</title>"
-            "<style>body{font-family:sans-serif;margin:24px;max-width:420px}"
-            "label,input,select,button{display:block;width:100%;margin:8px 0;font-size:16px}"
-            "button{padding:10px}</style></head><body>"
-            "<h1>Nova</h1><p>Choisis le Wi-Fi de la maison.</p><form method=\"post\" action=\"/save\">",
-            5120);
-    append_networks(page, 5120);
-    strlcat(page,
-            "<label>Nom, si absent de la liste<input name=\"ssid_manual\" maxlength=\"32\"></label>"
-            "<label>Mot de passe<input name=\"pass\" type=\"password\" maxlength=\"64\"></label>"
-            "<label>Clé Google AI Studio pour Gemini<input name=\"gkey\" type=\"password\" maxlength=\"256\"></label>",
-            5120);
-    strlcat(page,
-            "<p>Laisse la clé vide pour garder celle déjà enregistrée. Pour ne changer que la clé, ne touche pas au réseau.</p>"
-            "<button type=\"submit\">Enregistrer</button></form>"
-            "<form method=\"post\" action=\"/forget\"><button type=\"submit\">Oublier le Wi-Fi</button></form>"
-            "</body></html>",
-            5120);
+    append_networks(networks, NETWORKS_SIZE);
 
     httpd_resp_set_type(req, "text/html; charset=utf-8");
-    const esp_err_t err = httpd_resp_send(req, page, HTTPD_RESP_USE_STRLEN);
-    free(page);
-    return err;
+    // Le bouton montre l'état réel au chargement.
+    const char *controls = wake_enabled() ? PAGE_CONTROLS("1", "Hey Nova : activé")
+                                          : PAGE_CONTROLS("0", "Hey Nova : désactivé");
+    const char *parts[] = { PAGE_HEAD, controls, PAGE_EMOTIONS, hidden, networks, PAGE_FIELDS,
+                            hidden, PAGE_ACCESS, hidden, PAGE_SCRIPT PAGE_TAIL };
+    esp_err_t err = ESP_OK;
+    for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]) && err == ESP_OK; i++) {
+        // Un morceau vide terminerait la réponse.
+        if (parts[i][0] != '\0') {
+            err = httpd_resp_sendstr_chunk(req, parts[i]);
+        }
+    }
+    free(networks);
+    return err == ESP_OK ? httpd_resp_sendstr_chunk(req, NULL) : err;
 }
 
 static esp_err_t read_body(httpd_req_t *req, char *body, size_t body_len)
@@ -250,12 +313,157 @@ static esp_err_t read_body(httpd_req_t *req, char *body, size_t body_len)
     return ESP_OK;
 }
 
+static esp_err_t page_get(httpd_req_t *req)
+{
+    return need_code() ? send_code_form(req, "Réglages de Nova.") : send_settings_page(req, "");
+}
+
+static esp_err_t open_post(httpd_req_t *req)
+{
+    char body[160];
+    if (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body)) {
+        return send_code_form(req, "Code incorrect.");
+    }
+    return send_settings_page(req, need_code() ? s_access : "");
+}
+
+static esp_err_t password_post(httpd_req_t *req)
+{
+    char body[320];
+    if (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body)) {
+        return send_code_form(req, "Code incorrect.");
+    }
+    char pass[SETTINGS_ACCESS_MAX + 2];
+    char reset[2];
+    form_value(body, "newpass", pass, sizeof(pass));
+    if (form_value(body, "reset", reset, sizeof(reset))) {
+        pass[0] = '\0';
+    } else {
+        bool valid = strlen(pass) >= SETTINGS_ACCESS_MIN && strlen(pass) <= SETTINGS_ACCESS_MAX;
+        for (const char *c = pass; valid && *c; c++) {
+            valid = *c >= 0x20 && *c < 0x7F;
+        }
+        if (!valid) {
+            send_message_page(req, "Refusé : 8 à 32 caractères, sans accents. Reviens en arrière.");
+            return ESP_OK;
+        }
+    }
+    if (settings_save_access(pass) != ESP_OK) {
+        send_message_page(req, "Enregistrement impossible.");
+        return ESP_OK;
+    }
+    load_access();
+    send_message_page(req, s_access_custom ? "Mot de passe enregistré. Recharge la page pour l'utiliser."
+                                           : "Retour au code affiché sur l'écran. Recharge la page.");
+    return ESP_OK;
+}
+
+// Les états de conversation et d'erreur restent réservés à la voix.
+static const struct {
+    const char *name;
+    face_state_t state;
+    int duration_ms;
+} k_emotions[] = {
+    { "happy", FACE_HAPPY, 4000 },   { "sad", FACE_SAD, 4000 },       { "surprised", FACE_SURPRISED, 3000 },
+    { "angry", FACE_ANGRY, 4000 },   { "sleepy", FACE_SLEEPY, 6000 }, { "confused", FACE_CONFUSED, 4000 },
+    { "love", FACE_LOVE, 4000 },     { "dizzy", FACE_DIZZY, 3000 },   { "sulk", FACE_SULK, 5000 },
+    { "upside", FACE_UPSIDE, 4000 }, { "yawn", FACE_YAWN, 1400 },     { "wink", FACE_WINK, 1200 },
+};
+
+static esp_err_t emotion_post(httpd_req_t *req)
+{
+    char body[192];
+    if (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body)) {
+        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "code");
+    }
+    char name[16];
+    form_value(body, "name", name, sizeof(name));
+    for (size_t i = 0; i < sizeof(k_emotions) / sizeof(k_emotions[0]); i++) {
+        if (strcmp(name, k_emotions[i].name) != 0) {
+            continue;
+        }
+        bool done = false;
+        if (lvgl_port_lock(200)) {
+            done = face_react(k_emotions[i].state, k_emotions[i].duration_ms);
+            // Rallume l'écran en veille ; pour « Sommeil », un réveil ferait bâiller aussitôt.
+            if (done && k_emotions[i].state != FACE_SLEEPY) {
+                face_note_activity();
+            }
+            lvgl_port_unlock();
+        }
+        if (!done) {
+            httpd_resp_set_status(req, "409 Conflict");
+        }
+        return httpd_resp_sendstr(req, done ? "ok" : "occupée");
+    }
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "émotion inconnue");
+}
+
+static esp_err_t action_post(httpd_req_t *req)
+{
+    char body[192];
+    if (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body)) {
+        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "code");
+    }
+    char name[16];
+    form_value(body, "name", name, sizeof(name));
+    if (strcmp(name, "voice_on") == 0 || strcmp(name, "voice_off") == 0) {
+        const bool enabled = strcmp(name, "voice_on") == 0;
+        // Enregistré : un micro coupé doit le rester après une coupure de courant.
+        if (settings_save_wake(enabled) != ESP_OK) {
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "mémoire");
+        }
+        wake_set_enabled(enabled);
+        return httpd_resp_sendstr(req, "ok");
+    }
+    if (strcmp(name, "sleep") == 0) {
+        face_state_t state = FACE_IDLE;
+        if (lvgl_port_lock(200)) {
+            state = face_get_state();
+            lvgl_port_unlock();
+        }
+        if (state == FACE_LISTENING || state == FACE_THINKING || state == FACE_SPEAKING) {
+            httpd_resp_set_status(req, "409 Conflict");
+            return httpd_resp_sendstr(req, "occupée");
+        }
+        presence_sleep();
+        return httpd_resp_sendstr(req, "ok");
+    }
+    return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "action inconnue");
+}
+
+static esp_err_t chat_post(httpd_req_t *req)
+{
+    // 200 caractères accentués ou emoji tiennent ici une fois encodés pour le formulaire.
+    char body[2600];
+    if (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body)) {
+        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "code");
+    }
+    char question[VOICE_QUESTION_MAX + 1];
+    form_value(body, "text", question, sizeof(question));
+    if (question[0] == '\0') {
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "question vide");
+    }
+    if (!voice_can_talk()) {
+        httpd_resp_set_status(req, "503 Service Unavailable");
+        return httpd_resp_sendstr(req, "voix indisponible");
+    }
+    if (!voice_ask_text(question)) {
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, "occupée");
+    }
+    return httpd_resp_sendstr(req, "ok");
+}
+
 static esp_err_t save_post(httpd_req_t *req)
 {
     char body[2048];
     if (read_body(req, body, sizeof(body)) != ESP_OK) {
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "formulaire trop long");
         return ESP_FAIL;
+    }
+    if (!code_ok(body)) {
+        return send_code_form(req, "Code incorrect.");
     }
 
     char manual[SETTINGS_SSID_MAX + 1];
@@ -278,21 +486,24 @@ static esp_err_t save_post(httpd_req_t *req)
         return ESP_FAIL;
     }
 
-    httpd_resp_set_type(req, "text/html; charset=utf-8");
-    httpd_resp_sendstr(req, "<!DOCTYPE html><html lang=\"fr\"><body><p>Enregistré. Regarde le visage.</p></body></html>");
+    send_message_page(req, "Enregistré. Regarde le visage.");
     xEventGroupSetBits(s_events, SAVE_BIT);
     return ESP_OK;
 }
 
 static esp_err_t forget_post(httpd_req_t *req)
 {
+    char body[160] = "";
+    // Sur le Wi-Fi de réglage le formulaire est vide : rien à lire, et aucun code à vérifier.
+    if (need_code() && (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body))) {
+        return send_code_form(req, "Code incorrect.");
+    }
     settings_clear_wifi();
     s_have_sta = false;
     s_saved_ssid[0] = '\0';
     s_saved_pass[0] = '\0';
     s_online = false;
-    httpd_resp_set_type(req, "text/html; charset=utf-8");
-    httpd_resp_sendstr(req, "<!DOCTYPE html><html lang=\"fr\"><body><p>Wi-Fi oublié.</p></body></html>");
+    send_message_page(req, "Wi-Fi oublié.");
     xEventGroupSetBits(s_events, SETUP_BIT);
     return ESP_OK;
 }
@@ -304,7 +515,9 @@ static void start_httpd(void)
     }
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.lru_purge_enable = true;
+    // La page reste ouverte en permanence : on épargne la RAM interne, rare après le Wi-Fi.
     config.stack_size = 8192;
+    config.max_open_sockets = 3;
     if (httpd_start(&s_httpd, &config) != ESP_OK) {
         ESP_LOGE(TAG, "serveur de réglage indisponible");
         s_httpd = NULL;
@@ -313,17 +526,19 @@ static void start_httpd(void)
     const httpd_uri_t page = { .uri = "/", .method = HTTP_GET, .handler = page_get };
     const httpd_uri_t save = { .uri = "/save", .method = HTTP_POST, .handler = save_post };
     const httpd_uri_t forget = { .uri = "/forget", .method = HTTP_POST, .handler = forget_post };
+    const httpd_uri_t open = { .uri = "/open", .method = HTTP_POST, .handler = open_post };
     httpd_register_uri_handler(s_httpd, &page);
+    const httpd_uri_t emotion = { .uri = "/emotion", .method = HTTP_POST, .handler = emotion_post };
+    httpd_register_uri_handler(s_httpd, &open);
+    httpd_register_uri_handler(s_httpd, &emotion);
+    const httpd_uri_t action = { .uri = "/action", .method = HTTP_POST, .handler = action_post };
+    httpd_register_uri_handler(s_httpd, &action);
+    const httpd_uri_t chat = { .uri = "/chat", .method = HTTP_POST, .handler = chat_post };
+    httpd_register_uri_handler(s_httpd, &chat);
+    const httpd_uri_t password = { .uri = "/password", .method = HTTP_POST, .handler = password_post };
+    httpd_register_uri_handler(s_httpd, &password);
     httpd_register_uri_handler(s_httpd, &save);
     httpd_register_uri_handler(s_httpd, &forget);
-}
-
-static void stop_httpd(void)
-{
-    if (s_httpd != NULL) {
-        httpd_stop(s_httpd);
-        s_httpd = NULL;
-    }
 }
 
 static void dns_task(void *arg)
@@ -425,8 +640,8 @@ static void start_portal(void)
 
 static void stop_portal(void)
 {
+    // Le serveur reste en marche : la page est aussi servie sur le réseau de la maison.
     s_setup = false;
-    stop_httpd();
     show_setup_info(NULL, NULL);
 }
 
@@ -508,6 +723,7 @@ static void net_task(void *arg)
         if (connect_sta(ssid, pass, true)) {
             ESP_LOGI(TAG, "réseau connecté");
             stop_portal();
+            start_httpd();
             show_face(FACE_HAPPY);
             vTaskDelay(pdMS_TO_TICKS(1200));
             show_face(FACE_IDLE);
@@ -536,6 +752,20 @@ static void net_task(void *arg)
         if (bits & SAVE_BIT) {
             settings_save_gemini(s_pending_gemini);
             memset(s_pending_gemini, 0, sizeof(s_pending_gemini));
+            // Seule la clé change, carte déjà en ligne : inutile de couper la liaison.
+            if (!s_setup && s_online && strcmp(s_pending_ssid, s_saved_ssid) == 0 &&
+                strcmp(s_pending_pass, s_saved_pass) == 0) {
+                show_face(FACE_HAPPY);
+                vTaskDelay(pdMS_TO_TICKS(1200));
+                show_face(FACE_IDLE);
+                continue;
+            }
+            // Depuis le réseau de la maison, il faut le quitter avant d'essayer le nouveau.
+            if (!s_setup) {
+                esp_wifi_disconnect();
+                vTaskDelay(pdMS_TO_TICKS(500));
+                xEventGroupClearBits(s_events, RECONNECT_BIT);
+            }
             stop_portal();
             ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
             // Le réseau n'est enregistré qu'après une connexion réussie : une faute de frappe
@@ -588,6 +818,10 @@ esp_err_t net_start(void)
     // En veille modem, la borne coupait la liaison faute de réponse aux contrôles WPA3.
     ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
 
+    // Tiré après le démarrage radio, qui alimente le générateur aléatoire.
+    make_ap_password();
+    load_access();
+
     // La pile reste en RAM interne : la lecture NVS coupe le cache, incompatible avec la PSRAM.
     if (xTaskCreate(net_task, "net", 8192, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "tâche réseau impossible");
@@ -618,6 +852,15 @@ bool net_get_ip(char *out, size_t out_len)
     }
     snprintf(out, out_len, IPSTR, IP2STR(&info.ip));
     return true;
+}
+
+const char *net_get_code(void)
+{
+    if (!s_online || s_setup || s_httpd == NULL) {
+        return NULL;
+    }
+    // Un mot de passe choisi n'est jamais affiché : quelqu'un peut lire l'écran.
+    return s_access_custom ? "personnel" : s_access;
 }
 
 bool net_is_online(void)

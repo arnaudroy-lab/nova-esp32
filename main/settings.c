@@ -160,3 +160,63 @@ esp_err_t settings_save_volume(uint8_t volume)
     nvs_close(handle);
     return err;
 }
+
+bool settings_load_wake(void)
+{
+    nvs_handle_t handle;
+    uint8_t enabled = 1;
+    if (nvs_open(NS, NVS_READONLY, &handle) == ESP_OK) {
+        nvs_get_u8(handle, "wake", &enabled);
+        nvs_close(handle);
+    }
+    return enabled != 0;
+}
+
+esp_err_t settings_save_wake(bool enabled)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_u8(handle, "wake", enabled ? 1 : 0);
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return err;
+}
+
+esp_err_t settings_load_access(char *pass, size_t pass_len)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READONLY, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_get_str(handle, "access", pass, &pass_len);
+    nvs_close(handle);
+    return err;
+}
+
+esp_err_t settings_save_access(const char *pass)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    if (pass[0] == '\0') {
+        err = nvs_erase_key(handle, "access");
+        if (err == ESP_ERR_NVS_NOT_FOUND) {
+            err = ESP_OK;
+        }
+    } else {
+        err = nvs_set_str(handle, "access", pass);
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return err;
+}

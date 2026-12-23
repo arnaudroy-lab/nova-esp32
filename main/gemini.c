@@ -462,6 +462,35 @@ void gemini_activity_end(void)
     send_text("{\"realtimeInput\":{\"activityEnd\":{}}}");
 }
 
+bool gemini_send_question(const char *text)
+{
+    if (!s_session_ready) {
+        return false;
+    }
+    // cJSON échappe guillemets et retours à la ligne : le texte vient d'un formulaire.
+    cJSON *root = cJSON_CreateObject();
+    cJSON *content = cJSON_AddObjectToObject(root, "clientContent");
+    cJSON *turns = cJSON_AddArrayToObject(content, "turns");
+    cJSON *turn = cJSON_CreateObject();
+    cJSON_AddItemToArray(turns, turn);
+    cJSON_AddStringToObject(turn, "role", "user");
+    cJSON *part = cJSON_CreateObject();
+    cJSON_AddItemToArray(cJSON_AddArrayToObject(turn, "parts"), part);
+    cJSON_AddStringToObject(part, "text", text);
+    cJSON_AddTrueToObject(content, "turnComplete");
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (json == NULL) {
+        return false;
+    }
+    s_last_rx_us = esp_timer_get_time();
+    s_reply_pending = true;
+    s_discard = false;
+    send_text(json);
+    cJSON_free(json);
+    return true;
+}
+
 void gemini_audio_reset(void)
 {
     s_rs_have = false;

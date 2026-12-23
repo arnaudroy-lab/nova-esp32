@@ -11,12 +11,14 @@
 #include "freertos/task.h"
 #include "gestures.h"
 #include "imu.h"
+#include "sound.h"
 
 static const char *TAG = "presence";
 
 static face_state_t s_mood = FACE_IDLE;
 static int64_t s_mood_until_us;
 static bool s_asleep;
+static volatile bool s_sleep_requested;
 
 // Écart entre deux mesures, en unités brutes, à partir duquel c'est une secousse.
 #define SHAKE_DELTA 11000
@@ -211,14 +213,21 @@ static void presence_task(void *arg)
             }
         }
 
-        if (!busy && !s_asleep && (now - last) > 90000000 && (state == FACE_IDLE || state == FACE_HAPPY)) {
+        const bool asked = s_sleep_requested;
+        s_sleep_requested = false;
+        if (asked && !busy) {
+            sound_play(FACE_SLEEPY);
+        }
+        if (!busy && (asked || (!s_asleep && (now - last) > 90000000 && (state == FACE_IDLE || state == FACE_HAPPY)))) {
+            s_mood_until_us = 0;
             s_asleep = true;
             set_face(FACE_SLEEPY);
             board_set_backlight(16);
             ESP_LOGI(TAG, "veille");
         }
 
-        if (s_asleep && (now - last) < 400000) {
+        // Une demande à l'instant ne doit pas être annulée par un toucher juste avant.
+        if (s_asleep && !asked && (now - last) < 400000) {
             s_asleep = false;
             // Pendant une conversation le visage reste à l'écoute ; sinon il bâille en se réveillant.
             if (state == FACE_SLEEPY) {
@@ -239,6 +248,11 @@ void presence_show_mood(face_state_t state)
     s_asleep = false;
     board_set_backlight(80);
     set_face(state);
+}
+
+void presence_sleep(void)
+{
+    s_sleep_requested = true;
 }
 
 esp_err_t presence_start(void)

@@ -5,3 +5,5 @@
 
 esp_err_t presence_start(void);
 void presence_show_mood(face_state_t state);
+// Met en veille sans attendre ; sans effet pendant une conversation.
+void presence_sleep(void);
