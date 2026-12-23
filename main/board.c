@@ -198,6 +198,11 @@ void board_power_off(void)
     gpio_set_level(BOARD_PWR_PIN, 0);
 }
 
+// Sans ces pauses, la dalle restait blanche dès que le démarrage allait vite : aucun appareil USB pour
+// freiner le journal (prise, batterie externe), ou compilation en -O2. L'étape exacte qui manque de
+// temps n'est pas identifiée : ne pas les réduire sans essayer la carte sur batterie externe.
+#define LCD_SETTLE_MS 200
+
 static esp_err_t display_init(void)
 {
     const spi_bus_config_t bus = SPD2010_PANEL_BUS_QSPI_CONFIG(
@@ -234,9 +239,13 @@ static esp_err_t display_init(void)
         .vendor_config = (void *)&vendor,
     };
     ESP_RETURN_ON_ERROR(esp_lcd_new_panel_spd2010(s_panel_io, &panel, &s_panel), TAG, "driver SPD2010");
+    vTaskDelay(pdMS_TO_TICKS(LCD_SETTLE_MS));
     ESP_RETURN_ON_ERROR(esp_lcd_panel_reset(s_panel), TAG, "reset panneau");
+    vTaskDelay(pdMS_TO_TICKS(LCD_SETTLE_MS));
     ESP_RETURN_ON_ERROR(esp_lcd_panel_init(s_panel), TAG, "init panneau");
+    vTaskDelay(pdMS_TO_TICKS(LCD_SETTLE_MS));
     ESP_RETURN_ON_ERROR(esp_lcd_panel_disp_on_off(s_panel, true), TAG, "allumage panneau");
+    vTaskDelay(pdMS_TO_TICKS(LCD_SETTLE_MS));
     return ESP_OK;
 }
 
@@ -368,6 +377,7 @@ static esp_err_t lvgl_init(void)
             .swap_bytes = true,
         },
     };
+    ESP_RETURN_ON_FALSE(lvgl_port_lock(0), ESP_ERR_TIMEOUT, TAG, "verrou LVGL création");
     s_display = lvgl_port_add_disp(&display);
     ESP_RETURN_ON_FALSE(s_display != NULL, ESP_FAIL, TAG, "ajout écran LVGL");
 
@@ -385,6 +395,7 @@ static esp_err_t lvgl_init(void)
     if (cb_err == ESP_OK) {
         lv_display_set_flush_cb(s_display, lcd_flush);
     }
+    lvgl_port_unlock();
     lvgl_port_unlock();
     ESP_RETURN_ON_ERROR(cb_err, TAG, "rappel fin écran");
 
@@ -414,6 +425,7 @@ esp_err_t board_init(void)
     ESP_RETURN_ON_ERROR(expander_init(), TAG, "expandeur");
     ESP_RETURN_ON_ERROR(display_init(), TAG, "écran");
     ESP_RETURN_ON_ERROR(touch_init(), TAG, "tactile");
+    vTaskDelay(pdMS_TO_TICKS(LCD_SETTLE_MS));
     ESP_RETURN_ON_ERROR(lvgl_init(), TAG, "LVGL");
 
     // Le rétroéclairage reste éteint jusqu'au premier dessin, pour éviter un flash blanc.
