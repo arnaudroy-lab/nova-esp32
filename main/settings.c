@@ -1,0 +1,162 @@
+#include "settings.h"
+
+#include <string.h>
+
+#include "esp_log.h"
+#include "nvs.h"
+#include "nvs_flash.h"
+
+static const char *TAG = "settings";
+static const char *NS = "grokdot";
+
+// Une clé qui ne sert plus n'a pas à rester lisible dans la flash.
+static void drop_grok_settings(void)
+{
+    nvs_handle_t handle;
+    if (nvs_open(NS, NVS_READWRITE, &handle) != ESP_OK) {
+        return;
+    }
+    const bool had_key = nvs_erase_key(handle, "key") == ESP_OK;
+    const bool had_voice = nvs_erase_key(handle, "voice") == ESP_OK;
+    if (had_key || had_voice) {
+        nvs_commit(handle);
+        ESP_LOGI(TAG, "anciens réglages Grok effacés");
+    }
+    nvs_close(handle);
+}
+
+esp_err_t settings_init(void)
+{
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    if (err == ESP_OK) {
+        drop_grok_settings();
+    }
+    return err;
+}
+
+static bool read_str(const char *key, char *out, size_t out_len)
+{
+    nvs_handle_t handle;
+    if (nvs_open(NS, NVS_READONLY, &handle) != ESP_OK) {
+        return false;
+    }
+    size_t len = out_len;
+    const esp_err_t err = nvs_get_str(handle, key, out, &len);
+    nvs_close(handle);
+    return err == ESP_OK && out[0] != '\0';
+}
+
+bool settings_has_wifi(void)
+{
+    char ssid[SETTINGS_SSID_MAX + 1];
+    return read_str("ssid", ssid, sizeof(ssid));
+}
+
+esp_err_t settings_load_wifi(char *ssid, size_t ssid_len, char *pass, size_t pass_len)
+{
+    if (!read_str("ssid", ssid, ssid_len)) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    if (!read_str("pass", pass, pass_len)) {
+        pass[0] = '\0';
+    }
+    return ESP_OK;
+}
+
+esp_err_t settings_save_wifi(const char *ssid, const char *pass)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_str(handle, "ssid", ssid);
+    if (err == ESP_OK) {
+        err = nvs_set_str(handle, "pass", pass ? pass : "");
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    ESP_LOGI(TAG, "réseau enregistré");
+    return err;
+}
+
+esp_err_t settings_clear_wifi(void)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    nvs_erase_key(handle, "ssid");
+    nvs_erase_key(handle, "pass");
+    err = nvs_commit(handle);
+    nvs_close(handle);
+    return err;
+}
+
+bool settings_has_gemini(void)
+{
+    char key[SETTINGS_KEY_MAX + 1];
+    return read_str("gkey", key, sizeof(key));
+}
+
+esp_err_t settings_load_gemini(char *key, size_t key_len)
+{
+    if (!read_str("gkey", key, key_len)) {
+        return ESP_ERR_NOT_FOUND;
+    }
+    return ESP_OK;
+}
+
+esp_err_t settings_save_gemini(const char *key)
+{
+    if (key == NULL || key[0] == '\0') {
+        return ESP_OK;
+    }
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_str(handle, "gkey", key);
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    // La valeur ne doit jamais apparaître dans le journal.
+    ESP_LOGI(TAG, "clé Gemini enregistrée");
+    return err;
+}
+
+uint8_t settings_load_volume(uint8_t fallback)
+{
+    nvs_handle_t handle;
+    uint8_t volume = fallback;
+    if (nvs_open(NS, NVS_READONLY, &handle) == ESP_OK) {
+        // Absent au premier démarrage : la valeur par défaut reste en place.
+        nvs_get_u8(handle, "volume", &volume);
+        nvs_close(handle);
+    }
+    return volume;
+}
+
+esp_err_t settings_save_volume(uint8_t volume)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_u8(handle, "volume", volume);
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return err;
+}

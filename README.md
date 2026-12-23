@@ -1,0 +1,91 @@
+# Nova
+
+Assistant de bureau sur la carte Waveshare ESP32-S3-Touch-LCD-1.46. L'écran rond montre un visage animé, et « Hey Nova » ou le maintien de l'écran lance une conversation avec Gemini Live.
+
+## Carte
+
+ESP32-S3R8 (deux cœurs à 240 MHz), 512 Ko de SRAM, 8 Mo de PSRAM, 16 Mo de flash, Wi-Fi 2,4 GHz. La SRAM interne est la ressource la plus rare : les gros tampons sont placés en PSRAM.
+
+## Réglage
+
+Au premier démarrage, ou si le réseau enregistré ne répond pas, le visage passe en réglage :
+
+1. Rejoindre le Wi-Fi `Nova` depuis un téléphone, avec le code de 8 caractères affiché sur l'écran. Il change à chaque démarrage : si le téléphone avait déjà mémorisé `Nova`, lui faire oublier ce réseau.
+2. Ouvrir `http://192.168.4.1`.
+3. Choisir le réseau de la maison, puis saisir le mot de passe et la clé Google AI Studio.
+
+Pour changer seulement la clé, laisser le réseau sur « Garder le réseau actuel ». Un réseau n'est enregistré qu'après une connexion réussie. Si le réseau connu ne répondait pas au démarrage, la carte le réessaie toutes les 30 secondes tant que personne n'est connecté au portail.
+
+Le Wi-Fi de réglage est protégé en WPA2 ; la page reste en HTTP à l'intérieur de ce réseau. La clé et le mot de passe sont stockés sans chiffrement sur la carte : utiliser une clé dédiée à cet appareil, avec un plafond de dépense.
+
+## Utilisation
+
+| Geste | Effet |
+|---|---|
+| Dire « Hey Nova » | La carte écoute ; un silence termine la phrase |
+| Maintenir l'écran | Parler, puis relâcher |
+| Toucher bref pendant la réflexion ou la réponse | Interrompt la réponse |
+| Maintien pendant la réponse | Interrompt et écoute aussitôt |
+| Toucher bref au repos, hors des yeux | Clignement |
+| Toucher bref sur un œil | Clin d'œil de cet œil |
+| Caresser de gauche à droite, deux ou trois allers-retours | Petits cœurs |
+| Secouer d'un coup | Surprise |
+| Secouer pendant plus d'une seconde | Vertige, yeux en spirale |
+| Secouer trois fois en moins de 30 s | Air boudeur |
+| Tenir la carte tête en bas | Petites pupilles qui tremblent, gouttes de sueur |
+| Glisser franchement vers le haut ou le bas | Volume, par pas de 10 %, mémorisé ; l'adresse IP de la carte s'affiche dessous |
+| BOOT, appui court | Émotion suivante |
+| BOOT, appui long | Rouvre le réglage Wi-Fi |
+| PWR, appui long | Extinction sur batterie |
+
+Après une réponse, le micro reste ouvert quelques secondes pour la suite, sans redire « Hey Nova ». Ce mot n'est pas reconnu pendant que le haut-parleur joue : interrompre au toucher.
+
+La détection de « Hey Nova » se fait sur la carte. Le son n'est envoyé à Google qu'après le réveil, un maintien, ou pendant l'écoute de la suite.
+
+Gemini peut demander une expression : joie, tristesse, surprise, colère, sommeil, confusion. Le regard suit l'inclinaison de la carte. Après environ une minute et demie sans toucher l'écran, le visage ferme les yeux, des « z » montent et la lumière baisse. Un toucher ou un mouvement le réveille avec un bâillement ; « Hey Nova » le fait écouter aussitôt. Les réactions aux gestes sont ignorées pendant une conversation.
+
+L'heure et les phrases échangées ne sont pas affichées. L'heure reste tenue par l'horloge de la carte, puis par le réseau, et Gemini la donne à la demande. Une batterie presque vide est signalée à l'écran.
+
+## Code
+
+| Fichier | Rôle |
+|---|---|
+| `main/voice.c` | Micro, tours de parole, erreurs |
+| `main/gemini.c` | Liaison WebSocket avec Gemini Live |
+| `main/playback.c` | Lecture de la réponse et interruption |
+| `main/wake.c` | Détection de « Hey Nova » |
+| `main/face.c` | Visage, animations, gestes tactiles, jauge de volume |
+| `main/gestures.c` | Détection de la caresse, des secousses et de la tête en bas |
+| `main/net.c` | Wi-Fi et portail de réglage |
+
+Toutes les 10 secondes, le journal donne les images par seconde, la SRAM libre, son minimum et le plus grand bloc disponible. Les images ne sont comptées que lorsque l'écran change.
+
+## Prérequis
+
+- ESP-IDF 5.5
+- Câble USB-C de données
+- Carte Waveshare ESP32-S3-Touch-LCD-1.46
+- Un réseau Wi-Fi 2,4 GHz
+- Une clé API Google AI Studio
+
+## Compiler et flasher
+
+```bash
+. ~/esp/esp-idf-v5.5.7/export.sh
+idf.py set-target esp32s3
+idf.py build
+idf.py -p PORT flash monitor
+```
+
+Si le flash ne démarre pas, maintenir BOOT, appuyer sur RESET, puis relâcher BOOT.
+
+## Suite
+
+1. Vérifier sur la carte : conversation, interruption au toucher, volume, reprise après coupure de la box, portail.
+2. Relever la SRAM libre et les images par seconde pendant une conversation.
+
+Test des gestes, sur le Mac :
+
+```bash
+cc -Imain test/test_gestures.c main/gestures.c -o /tmp/test_gestures && /tmp/test_gestures
+```

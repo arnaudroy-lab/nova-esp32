@@ -1,0 +1,20 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "board.c"
+        "face.c"
+        "gestures.c"
+        "settings.c"
+        "net.c"
+        "audio.c"
+        "voice.c"
+        "gemini.c"
+        "playback.c"
+        "wake.c"
+        "imu.c"
+        "presence.c"
+        "rtc.c"
+        "clock.c"
+        "font_fr_16.c"
+    INCLUDE_DIRS "."
+)

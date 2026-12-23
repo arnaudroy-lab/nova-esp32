@@ -1,0 +1,15 @@
+build/
+sdkconfig
+sdkconfig.old
+managed_components/
+.vscode/
+.idea/
+*.pyc
+.DS_Store
+# Sauvegarde locale, outils de session et fichiers propres au poste
+*.tar.gz
+.claude-flow/
+.claude/
+.env
+# Modèles 3D de la figurine, gardés hors du dépôt
+3dModel/
