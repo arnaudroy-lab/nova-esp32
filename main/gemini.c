@@ -16,6 +16,7 @@
 #include "freertos/task.h"
 #include "mbedtls/base64.h"
 #include "playback.h"
+#include "reminder.h"
 #include "settings.h"
 
 static const char *TAG = "gemini";
@@ -28,6 +29,7 @@ static const char *TAG = "gemini";
 #define MIC_SAMPLES 2400
 // Une recherche web peut prendre du temps, mais pas davantage.
 #define REPLY_TIMEOUT_US 20000000
+#define SETUP_MAX 4096
 
 static gemini_events_t s_events;
 static SemaphoreHandle_t s_link_lock;
@@ -117,11 +119,60 @@ static bool safe_id(const char *text)
 
 static void gemini_tool_reply(const char *id, const char *name, const char *response_json)
 {
-    char reply[384];
-    snprintf(reply, sizeof(reply),
-             "{\"toolResponse\":{\"functionResponses\":[{\"id\":\"%s\",\"name\":\"%s\",\"response\":%s}]}}",
-             id, name, response_json);
+    // La liste des rappels avec leurs textes peut dépasser deux kilo-octets.
+    static const char *format = "{\"toolResponse\":{\"functionResponses\":[{\"id\":\"%s\",\"name\":\"%s\",\"response\":%s}]}}";
+    const size_t size = strlen(format) + strlen(id) + strlen(name) + strlen(response_json) + 1;
+    char *reply = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (reply == NULL) {
+        return;
+    }
+    snprintf(reply, size, format, id, name, response_json);
     send_text(reply);
+    free(reply);
+}
+
+static int int_arg(const cJSON *args, const char *name, int fallback)
+{
+    const cJSON *value = cJSON_GetObjectItem(args, name);
+    return cJSON_IsNumber(value) ? value->valueint : fallback;
+}
+
+// Outils de minuteur et d'alarme. Faux si le nom n'en est pas un.
+static bool handle_reminder_tool(const char *id, const char *name, const cJSON *args)
+{
+    const bool timer = strcmp(name, "set_timer") == 0;
+    const bool alarm = strcmp(name, "set_alarm") == 0;
+    const bool cancel = strcmp(name, "cancel_reminder") == 0;
+    if (!timer && !alarm && !cancel && strcmp(name, "list_reminders") != 0) {
+        return false;
+    }
+    bool ok = true;
+    // Réponse annulée au toucher : on ne crée ni ne supprime plus rien.
+    if (s_discard) {
+        ok = false;
+    } else if (timer) {
+        const cJSON *text = cJSON_GetObjectItem(args, "text");
+        ok = reminder_add_timer(int_arg(args, "seconds", 0), cJSON_IsString(text) ? text->valuestring : NULL) != 0;
+    } else if (alarm) {
+        const cJSON *text = cJSON_GetObjectItem(args, "text");
+        ok = reminder_add_alarm(int_arg(args, "hour", -1), int_arg(args, "minute", 0),
+                                cJSON_IsTrue(cJSON_GetObjectItem(args, "daily")),
+                                cJSON_IsString(text) ? text->valuestring : NULL,
+                                cJSON_IsTrue(cJSON_GetObjectItem(args, "bulletin"))) != 0;
+    } else if (cancel) {
+        const int which = int_arg(args, "id", 0);
+        ok = which > 0 ? reminder_remove(which) : reminder_clear() > 0;
+    }
+    char *list = reminder_json();
+    const size_t size = (list != NULL ? strlen(list) : 0) + 32;
+    char *response = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (response != NULL) {
+        snprintf(response, size, "{\"ok\":%s,\"etat\":%s}", ok ? "true" : "false", list != NULL ? list : "{}");
+        gemini_tool_reply(id, name, response);
+        free(response);
+    }
+    free(list);
+    return true;
 }
 
 static void handle_gemini_tool(const cJSON *tool_call)
@@ -144,6 +195,9 @@ static void handle_gemini_tool(const cJSON *tool_call)
             clock_format_now(spoken, sizeof(spoken));
             snprintf(response, sizeof(response), "{\"heure\":\"%s\"}", spoken);
             gemini_tool_reply(id->valuestring, "get_time", response);
+            continue;
+        }
+        if (handle_reminder_tool(id->valuestring, name->valuestring, cJSON_GetObjectItem(call, "args"))) {
             continue;
         }
         if (strcmp(name->valuestring, "set_face") == 0) {
@@ -335,24 +389,28 @@ static bool encode_key(const char *key, char *out, size_t out_len)
 static bool prepare_gemini_setup(void)
 {
     if (s_setup == NULL) {
-        s_setup = heap_caps_malloc(2000, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+        s_setup = heap_caps_malloc(SETUP_MAX, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     }
     if (s_setup == NULL) {
         return false;
     }
     // La recherche Google reste côté serveur. L'heure et le visage restent des outils de la carte.
     const int n = snprintf(
-        s_setup, 2000,
+        s_setup, SETUP_MAX,
         "{\"setup\":{\"model\":\"models/gemini-live-1\","
         "\"generationConfig\":{\"responseModalities\":[\"AUDIO\"],"
         "\"speechConfig\":{\"languageCode\":\"fr-FR\",\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":\"Kore\"}}}},"
-        "\"systemInstruction\":{\"parts\":[{\"text\":\"Tu es Nova, un petit assistant de bureau. Réponds en français, simplement. Pour une question ordinaire, une ou deux phrases. Pour la météo ou l'actualité, un bulletin court de trois ou quatre phrases. Si la demande commence par Hey Nova, ignore ce réveil. Après ta réponse, l'utilisateur peut répondre tout de suite, sans redire Hey Nova. Tu peux donc poser une courte question. Pour l'heure ou la date, appelle get_time. Pour la météo, l'actualité ou un fait récent, utilise la recherche Google. Quand l'humeur de ta réponse est claire, appelle set_face.\"}]},"
+        "\"systemInstruction\":{\"parts\":[{\"text\":\"Tu es Nova, un petit assistant de bureau. Réponds en français, simplement. Pour une question ordinaire, une ou deux phrases. Pour la météo ou l'actualité, un bulletin court de trois ou quatre phrases. Si la demande commence par Hey Nova, ignore ce réveil. Après ta réponse, l'utilisateur peut répondre tout de suite, sans redire Hey Nova. Tu peux donc poser une courte question. Pour l'heure ou la date, appelle get_time. Pour la météo, l'actualité ou un fait récent, utilise la recherche Google. Quand l'humeur de ta réponse est claire, appelle set_face. Pour un minuteur ou une alarme, appelle toujours l'outil et ne confirme que s'il répond ok ; convertis la durée en secondes et l'heure sur 24 h. Pour le temps restant ou ce qui est prévu, appelle list_reminders. Pour « rappelle-moi de… », mets le sujet dans text. Si la personne veut être réveillée avec la météo ou les actualités, mets bulletin à true.\"}]},"
         "\"realtimeInputConfig\":{\"automaticActivityDetection\":{\"disabled\":true}},"
         "\"tools\":[{\"googleSearch\":{}},{\"functionDeclarations\":["
         "{\"name\":\"get_time\",\"description\":\"Donne l'heure et la date locales de la carte.\",\"behavior\":\"BLOCKING\",\"parameters\":{\"type\":\"OBJECT\",\"properties\":{}}},"
         "{\"name\":\"set_face\",\"description\":\"Change le visage de Nova.\",\"behavior\":\"BLOCKING\",\"parameters\":{\"type\":\"OBJECT\",\"properties\":{\"expression\":{\"type\":\"STRING\"}},\"required\":[\"expression\"]}}"
+        ",{\"name\":\"set_timer\",\"description\":\"Lance un minuteur.\",\"behavior\":\"BLOCKING\",\"parameters\":{\"type\":\"OBJECT\",\"properties\":{\"seconds\":{\"type\":\"INTEGER\"},\"text\":{\"type\":\"STRING\"}},\"required\":[\"seconds\"]}}"
+        ",{\"name\":\"set_alarm\",\"description\":\"Programme une alarme à une heure donnée, chaque jour si daily.\",\"behavior\":\"BLOCKING\",\"parameters\":{\"type\":\"OBJECT\",\"properties\":{\"hour\":{\"type\":\"INTEGER\"},\"minute\":{\"type\":\"INTEGER\"},\"daily\":{\"type\":\"BOOLEAN\"},\"text\":{\"type\":\"STRING\"},\"bulletin\":{\"type\":\"BOOLEAN\"}},\"required\":[\"hour\",\"minute\"]}}"
+        ",{\"name\":\"list_reminders\",\"description\":\"Liste les minuteurs et alarmes avec le temps restant.\",\"behavior\":\"BLOCKING\",\"parameters\":{\"type\":\"OBJECT\",\"properties\":{}}}"
+        ",{\"name\":\"cancel_reminder\",\"description\":\"Supprime un minuteur ou une alarme par son id ; sans id, supprime tout.\",\"behavior\":\"BLOCKING\",\"parameters\":{\"type\":\"OBJECT\",\"properties\":{\"id\":{\"type\":\"INTEGER\"}}}}"
         "]}]}}");
-    return n > 0 && n < 2000;
+    return n > 0 && n < SETUP_MAX;
 }
 
 static int resample_16k(const int16_t *samples, int count)

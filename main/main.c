@@ -5,6 +5,7 @@
 #include "face.h"
 #include "net.h"
 #include "presence.h"
+#include "reminder.h"
 #include "settings.h"
 #include "voice.h"
 #include "wake.h"
@@ -195,6 +196,7 @@ void app_main(void)
         ESP_LOGW(TAG, "réveil vocal indisponible");
     }
     ESP_ERROR_CHECK(presence_start());
+    ESP_ERROR_CHECK(reminder_start());
     if (lvgl_port_lock(100)) {
         face_set_talk_handler(voice_set_talking);
         lvgl_port_unlock();

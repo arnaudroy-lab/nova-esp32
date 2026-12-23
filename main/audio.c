@@ -16,6 +16,7 @@ static bool s_output_on;
 static SemaphoreHandle_t s_rx_lock;
 static SemaphoreHandle_t s_tx_lock;
 static volatile int s_volume = AUDIO_VOLUME_DEFAULT;
+static volatile int s_floor;
 
 static i2s_std_config_t slot_config(uint32_t rate, i2s_std_slot_mask_t mask, gpio_num_t bclk, gpio_num_t ws, gpio_num_t dout, gpio_num_t din)
 {
@@ -60,6 +61,11 @@ esp_err_t audio_init(void)
 void audio_set_volume(int volume)
 {
     s_volume = volume < 0 ? 0 : (volume > 100 ? 100 : volume);
+}
+
+void audio_set_floor(int volume)
+{
+    s_floor = volume;
 }
 
 int audio_get_volume(void)
@@ -120,7 +126,7 @@ int audio_write(const int16_t *samples, int count)
     int written = 0;
     // Courbe quadratique, plus régulière à l'oreille. Le maximum reste à la moitié de la
     // pleine échelle : le petit haut-parleur sature vite.
-    const int32_t volume = s_volume;
+    const int32_t volume = s_volume > s_floor ? s_volume : s_floor;
     const int32_t gain = volume * volume * 32768 / 10000;
     while (written < count) {
         int chunk = count - written;

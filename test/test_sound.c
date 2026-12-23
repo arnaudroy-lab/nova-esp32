@@ -35,6 +35,9 @@ int main(void)
         assert(!sound_active());
     }
 
+    sound_play_ring();
+    assert(drain(&peak) > 2400 && peak > 3000);
+
     // Les états de conversation restent muets.
     sound_play(FACE_LISTENING);
     assert(!sound_active() && drain(&peak) == 0);

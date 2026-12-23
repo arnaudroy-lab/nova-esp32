@@ -11,6 +11,8 @@ idf_component_register(
         "gemini.c"
         "playback.c"
         "sound.c"
+        "alarms.c"
+        "reminder.c"
         "wake.c"
         "imu.c"
         "presence.c"

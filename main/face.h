@@ -29,6 +29,8 @@ face_state_t face_get_state(void);
 void face_set_banner(const char *title, const char *detail);
 // Message du réglage Wi-Fi, prioritaire sur les autres tant qu'il n'est pas retiré (title NULL).
 void face_set_setup_info(const char *title, const char *detail);
+// Mot en haut de l'écran pour un rappel qui sonne ; indépendant des autres messages. NULL l'efface.
+void face_set_note(const char *title, const char *detail);
 void face_set_clock(const char *hhmm);
 void face_set_caption(const char *text);
 void face_set_speech_level(uint8_t level);

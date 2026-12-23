@@ -22,6 +22,10 @@ La page a aussi une section « Émotions » : douze boutons qui déclenchent cha
 
 La section « Contrôles » permet de mettre la carte en veille et de désactiver « Hey Nova ». Désactivé, le micro reste coupé au repos et après une réponse ; maintenir l'écran permet toujours de parler. Le choix est conservé après extinction.
 
+La section « Minuteurs et alarmes » et la voix partagent la même liste (8 au plus) : « mets un minuteur de 10 minutes », « réveille-moi à 7 h tous les jours », « annule l'alarme ». La sonnerie s'arrête d'un toucher, ou seule après une minute. Les alarmes sont conservées après extinction, pas les minuteurs. La carte doit être alimentée pour sonner.
+
+Un rappel peut avoir un texte (« rappelle-moi de sortir les poubelles à 19 h ») : après le carillon, Nova le dit à voix haute et l'affiche jusqu'au toucher. Une alarme peut aussi demander un bulletin : une fois arrêtée à la main, Nova donne la date, la météo de la ville réglée sur la page et les actualités.
+
 La section « Discuter » envoie une question tapée ; Nova répond à voix haute, sans rouvrir le micro ensuite. La réponse n'est pas affichée en texte.
 
 Chaque émotion déclenchée par un geste ou par la page s'accompagne d'un petit son, au volume réglé (0 % les coupe). Les expressions choisies par Gemini pendant une conversation restent silencieuses.
@@ -68,6 +72,7 @@ L'heure et les phrases échangées ne sont pas affichées. L'heure reste tenue p
 | `main/gestures.c` | Détection de la caresse, des secousses et de la tête en bas |
 | `main/net.c` | Wi-Fi et portail de réglage |
 | `main/sound.c` | Sons des émotions |
+| `main/alarms.c`, `main/reminder.c` | Minuteurs et alarmes |
 | `main/web_page.h` | Apparence de la page de réglage et des boutons d'émotion |
 
 Toutes les 10 secondes, le journal donne les images par seconde, la SRAM libre, son minimum et le plus grand bloc disponible. Les images ne sont comptées que lorsque l'écran change.

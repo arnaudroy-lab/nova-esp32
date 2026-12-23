@@ -220,3 +220,58 @@ esp_err_t settings_save_access(const char *pass)
     nvs_close(handle);
     return err;
 }
+
+esp_err_t settings_load_alarms(void *data, size_t len)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READONLY, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    size_t stored = len;
+    err = nvs_get_blob(handle, "alarms", data, &stored);
+    nvs_close(handle);
+    return err == ESP_OK && stored != len ? ESP_ERR_INVALID_SIZE : err;
+}
+
+esp_err_t settings_save_alarms(const void *data, size_t len)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_blob(handle, "alarms", data, len);
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return err;
+}
+
+esp_err_t settings_load_city(char *city, size_t city_len)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READONLY, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_get_str(handle, "city", city, &city_len);
+    nvs_close(handle);
+    return err;
+}
+
+esp_err_t settings_save_city(const char *city)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_str(handle, "city", city);
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return err;
+}

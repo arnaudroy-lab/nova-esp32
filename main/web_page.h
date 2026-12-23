@@ -37,6 +37,13 @@
     "#log{list-style:none;margin:0;padding:0;max-height:220px;overflow-y:auto}" \
     "#log li{width:fit-content;max-width:85%;margin:0 0 8px auto;padding:9px 13px;background:#2b5cab;" \
     "border-radius:16px 16px 4px 16px;overflow-wrap:anywhere}" \
+    ".line{display:flex;gap:8px;margin-top:8px}.line input{margin:0;flex:1;min-width:0}.line button{width:130px}" \
+    ".check{display:flex;gap:10px;align-items:center;margin:12px 0 0}.check input{width:auto;margin:0}" \
+    "#list{list-style:none;margin:0;padding:0}" \
+    "#list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;" \
+    "border-bottom:1px solid #ffffff17;font-variant-numeric:tabular-nums}" \
+    "#list span{overflow-wrap:anywhere;min-width:0}" \
+    "#list button{width:auto;padding:6px 12px;font-size:13px}#stop{margin-bottom:10px}" \
     ".row{display:grid;grid-template-columns:1fr 1fr;gap:10px}" \
     "#voice[data-on=\"0\"]{color:#eaf2ff;background:#3a2433;border:1px solid #6b3446}" \
     ".ghost{color:#ff9b9b;background:transparent;border:1px solid #6b3446}" \
@@ -59,6 +66,19 @@
     "<input id=\"q\" maxlength=\"200\" autocomplete=\"off\" enterkeyhint=\"send\" placeholder=\"Écris ta question\" " \
     "aria-label=\"Ta question\"><button type=\"submit\">Envoyer</button></form>" \
     "<p class=\"hint\" id=\"said\" role=\"status\">Nova répond à voix haute.</p></section>" \
+    "<section><h2>Minuteurs et alarmes</h2>" \
+    "<button type=\"button\" id=\"stop\" class=\"ghost\" hidden>Arrêter la sonnerie</button><ul id=\"list\"></ul>" \
+    "<input id=\"note\" maxlength=\"60\" autocomplete=\"off\" placeholder=\"Rappel à dire (facultatif)\" " \
+    "aria-label=\"Texte du rappel\">" \
+    "<form id=\"timer\" class=\"line\"><input name=\"minutes\" type=\"number\" min=\"1\" max=\"1440\" required " \
+    "inputmode=\"numeric\" placeholder=\"Minutes\" aria-label=\"Durée en minutes\"><button type=\"submit\">Minuteur</button></form>" \
+    "<form id=\"alarm\" class=\"line\"><input name=\"time\" type=\"time\" required aria-label=\"Heure de l'alarme\">" \
+    "<button type=\"submit\">Alarme</button></form>" \
+    "<label class=\"check\"><input type=\"checkbox\" id=\"daily\">Répéter l'alarme chaque jour</label>" \
+    "<label class=\"check\"><input type=\"checkbox\" id=\"bulletin\">Réveil avec météo et actualités</label>" \
+    "<form id=\"town\" class=\"line\"><input name=\"city\" maxlength=\"40\" placeholder=\"Ville pour la météo\" " \
+    "aria-label=\"Ville pour la météo\"><button type=\"submit\">Enregistrer</button></form>" \
+    "<p class=\"hint\" id=\"rem\" role=\"status\"></p></section>" \
     "<section><h2>Émotions</h2><div class=\"grid\" id=\"emotions\">" \
     EMOTION_BUTTON("happy", "😊", "Joie") \
     EMOTION_BUTTON("sad", "😢", "Tristesse") \
@@ -100,9 +120,10 @@
     "const $=i=>document.getElementById(i),code=document.querySelector('input[name=code]');" \
     "async function send(url,data,out,done){try{const r=await fetch(url,{method:'POST'," \
     "body:new URLSearchParams({code:code?code.value:'',...data})});" \
-    "if(r.ok){done();return}" \
+    "if(r.ok){done(r);return}" \
     "out.textContent=r.status==409?'Nova est occupée, réessaie dans un instant.'" \
     ":r.status==503?'Voix indisponible : vérifie le Wi-Fi et la clé Gemini.'" \
+    ":r.status==400?'Refusé : liste pleine (8 au plus) ou heure inconnue.'" \
     ":'Code refusé : recharge la page et saisis le nouveau code.'}" \
     "catch(_){out.textContent='Nova ne répond pas.'}}" \
     "$('emotions').onclick=e=>{const b=e.target.closest('button');if(!b)return;" \
@@ -117,4 +138,23 @@
     "send('/chat',{text},$('said'),()=>{const li=document.createElement('li');li.textContent=text;" \
     "$('log').append(li);$('log').scrollTop=$('log').scrollHeight;q.value='';" \
     "$('said').textContent='Envoyé : écoute Nova.'})};" \
+    "const two=n=>String(n).padStart(2,'0')," \
+    "left=s=>(s>=3600?Math.floor(s/3600)+' h ':'')+two(Math.floor(s/60)%60)+':'+two(s%60);" \
+    "function show(d){$('stop').hidden=!d.sonne;const ul=$('list');ul.textContent='';" \
+    "for(const x of d.liste){const li=document.createElement('li'),t=document.createElement('span')," \
+    "b=document.createElement('button');" \
+    "t.textContent=(x.type=='minuteur'?'Minuteur : '+left(x.reste_s):'Alarme '+x.heure+(x.chaque_jour?', chaque jour':'')" \
+    "+(x.bulletin?', avec bulletin':''))+(x.texte?' · '+x.texte:'');" \
+    "b.textContent='Supprimer';b.className='ghost';b.onclick=()=>rem({op:'delete',id:x.id});li.append(t,b);ul.append(li)}" \
+    "const c=$('town').city;if(document.activeElement!==c)c.value=d.ville;" \
+    "$('rem').textContent=d.liste.length?'':'Rien de prévu.'}" \
+    "const rem=data=>send('/reminders',data,$('rem'),async r=>show(await r.json()));" \
+    "const note=()=>{const v=$('note').value.trim();$('note').value='';return v};" \
+    "$('timer').onsubmit=e=>{e.preventDefault();rem({op:'timer',minutes:e.target.minutes.value,text:note()});e.target.reset()};" \
+    "$('alarm').onsubmit=e=>{e.preventDefault();" \
+    "rem({op:'alarm',time:e.target.time.value,text:note(),...($('daily').checked?{daily:'1'}:{})," \
+    "...($('bulletin').checked?{bulletin:'1'}:{})})};" \
+    "$('town').onsubmit=e=>{e.preventDefault();const c=e.target.city;rem({op:'city',text:c.value.trim()});c.blur()};" \
+    "$('stop').onclick=()=>rem({op:'stop'});" \
+    "rem({op:'list'});setInterval(()=>{if(!document.hidden)rem({op:'list'})},2000);" \
     "</script>"

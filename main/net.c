@@ -19,6 +19,7 @@
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "presence.h"
+#include "reminder.h"
 #include <sys/time.h>
 #include "settings.h"
 #include "voice.h"
@@ -455,6 +456,53 @@ static esp_err_t chat_post(httpd_req_t *req)
     return httpd_resp_sendstr(req, "ok");
 }
 
+static esp_err_t reminders_post(httpd_req_t *req)
+{
+    char body[1024];
+    if (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body)) {
+        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "code");
+    }
+    char text[ALARMS_TEXT_MAX + 4];
+    form_value(body, "text", text, sizeof(text));
+    char op[8];
+    char value[8];
+    form_value(body, "op", op, sizeof(op));
+    bool ok = true;
+    if (strcmp(op, "timer") == 0) {
+        form_value(body, "minutes", value, sizeof(value));
+        ok = reminder_add_timer(atoi(value) * 60, text) != 0;
+    } else if (strcmp(op, "alarm") == 0) {
+        // Le champ « heure » envoie HH:MM.
+        form_value(body, "time", value, sizeof(value));
+        int hour = -1;
+        int minute = -1;
+        char flag[4];
+        const bool daily = form_value(body, "daily", flag, sizeof(flag));
+        const bool bulletin = form_value(body, "bulletin", flag, sizeof(flag));
+        ok = sscanf(value, "%d:%d", &hour, &minute) == 2 &&
+             reminder_add_alarm(hour, minute, daily, text, bulletin) != 0;
+    } else if (strcmp(op, "city") == 0) {
+        ok = reminder_set_city(text);
+    } else if (strcmp(op, "delete") == 0) {
+        form_value(body, "id", value, sizeof(value));
+        reminder_remove(atoi(value));
+    } else if (strcmp(op, "stop") == 0) {
+        reminder_stop();
+    }
+    if (!ok) {
+        httpd_resp_set_status(req, "400 Bad Request");
+        return httpd_resp_sendstr(req, "refusé");
+    }
+    char *list = reminder_json();
+    if (list == NULL) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "mémoire");
+    }
+    httpd_resp_set_type(req, "application/json");
+    const esp_err_t err = httpd_resp_sendstr(req, list);
+    free(list);
+    return err;
+}
+
 static esp_err_t save_post(httpd_req_t *req)
 {
     char body[2048];
@@ -518,6 +566,7 @@ static void start_httpd(void)
     // La page reste ouverte en permanence : on épargne la RAM interne, rare après le Wi-Fi.
     config.stack_size = 8192;
     config.max_open_sockets = 3;
+    config.max_uri_handlers = 10;
     if (httpd_start(&s_httpd, &config) != ESP_OK) {
         ESP_LOGE(TAG, "serveur de réglage indisponible");
         s_httpd = NULL;
@@ -537,6 +586,8 @@ static void start_httpd(void)
     httpd_register_uri_handler(s_httpd, &chat);
     const httpd_uri_t password = { .uri = "/password", .method = HTTP_POST, .handler = password_post };
     httpd_register_uri_handler(s_httpd, &password);
+    const httpd_uri_t reminders = { .uri = "/reminders", .method = HTTP_POST, .handler = reminders_post };
+    httpd_register_uri_handler(s_httpd, &reminders);
     httpd_register_uri_handler(s_httpd, &save);
     httpd_register_uri_handler(s_httpd, &forget);
 }

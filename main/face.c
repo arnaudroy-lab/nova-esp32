@@ -2,6 +2,7 @@
 #include "audio.h"
 #include "gestures.h"
 #include "net.h"
+#include "reminder.h"
 #include "sound.h"
 #include "wake.h"
 #include "voice.h"
@@ -92,6 +93,8 @@ static lv_obj_t *s_mouth_arc;
 static lv_obj_t *s_mouth_o;
 static lv_obj_t *s_banner_title;
 static lv_obj_t *s_banner_detail;
+static lv_obj_t *s_note_title;
+static lv_obj_t *s_note_detail;
 static uint8_t s_speech_level;
 
 static face_state_t s_state = FACE_IDLE;
@@ -1113,6 +1116,21 @@ static void on_screen_event(lv_event_t *event)
     const lv_event_code_t code = lv_event_get_code(event);
     const int64_t now = esp_timer_get_time();
 
+    // Un toucher arrête la sonnerie, et ne fait rien d'autre jusqu'au relâchement.
+    static bool swallow;
+    if (swallow) {
+        if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+            swallow = false;
+        }
+        return;
+    }
+    if (code == LV_EVENT_PRESSED && reminder_ringing()) {
+        reminder_stop();
+        s_last_activity_us = now;
+        swallow = true;
+        return;
+    }
+
     if (code == LV_EVENT_PRESSED) {
         s_last_activity_us = now;
         // Un nouveau contact avant la fin du délai prolonge le même appui.
@@ -1232,6 +1250,21 @@ void face_set_banner(const char *title, const char *detail)
     lv_label_set_text(s_banner_detail, detail ? detail : "");
     lv_obj_set_hidden(s_banner_title, false);
     lv_obj_set_hidden(s_banner_detail, false);
+}
+
+void face_set_note(const char *title, const char *detail)
+{
+    if (s_note_title == NULL) {
+        return;
+    }
+    lv_obj_set_hidden(s_note_title, title == NULL);
+    lv_obj_set_hidden(s_note_detail, title == NULL);
+    if (title != NULL) {
+        lv_label_set_text(s_note_title, title);
+        lv_label_set_text(s_note_detail, detail ? detail : "");
+        lv_obj_move_foreground(s_note_title);
+        lv_obj_move_foreground(s_note_detail);
+    }
 }
 
 void face_set_setup_info(const char *title, const char *detail)
@@ -1362,6 +1395,23 @@ void face_create(void)
     lv_obj_set_clickable(s_banner_detail, false);
     lv_obj_set_hidden(s_banner_title, true);
     lv_obj_set_hidden(s_banner_detail, true);
+
+    // En haut : un rappel de trois lignes y tient sans être coupé par le bord rond.
+    s_note_title = lv_label_create(screen);
+    s_note_detail = lv_label_create(screen);
+    lv_obj_t *const notes[] = { s_note_title, s_note_detail };
+    for (int i = 0; i < 2; i++) {
+        lv_obj_set_style_text_font(notes[i], &font_fr_16, 0);
+        lv_obj_set_style_text_color(notes[i], lv_color_hex(FACE_INK), 0);
+        lv_obj_set_style_text_align(notes[i], LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_bg_color(notes[i], lv_color_hex(FACE_SKIN), 0);
+        lv_obj_set_style_bg_opa(notes[i], LV_OPA_COVER, 0);
+        lv_obj_set_clickable(notes[i], false);
+        lv_obj_set_hidden(notes[i], true);
+    }
+    lv_obj_set_width(s_note_detail, 270);
+    lv_obj_align(s_note_title, LV_ALIGN_TOP_MID, 0, 32);
+    lv_obj_align(s_note_detail, LV_ALIGN_TOP_MID, 0, 56);
 
     for (int i = 0; i < PARTICLES; i++) {
         s_particles[i] = lv_image_create(s_face);

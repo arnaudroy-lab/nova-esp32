@@ -33,6 +33,9 @@ static const note_t k_upside[] = { { 1200, 900, 90 }, { 0, 0, 40 }, { 1000, 700,
 static const note_t k_yawn[] = { { 300, 620, 350 }, { 620, 220, 650 }, { 0 } };
 static const note_t k_wink[] = { { 1200, 1200, 60 }, { 0, 0, 40 }, { 1800, 1800, 90 }, { 0 } };
 
+static const note_t k_ring[] = { { 1047, 1047, 140 }, { 0, 0, 70 }, { 1047, 1047, 140 }, { 0, 0, 70 },
+                                 { 1319, 1319, 300 }, { 0 } };
+
 static const note_t *const k_sounds[] = {
     [FACE_HAPPY] = k_happy,     [FACE_SAD] = k_sad,       [FACE_SURPRISED] = k_surprised,
     [FACE_ANGRY] = k_angry,     [FACE_SLEEPY] = k_sleepy, [FACE_CONFUSED] = k_confused,
@@ -53,6 +56,11 @@ void sound_play(face_state_t state)
     if ((size_t)state < sizeof(k_sounds) / sizeof(k_sounds[0]) && k_sounds[state] != NULL) {
         s_request = k_sounds[state];
     }
+}
+
+void sound_play_ring(void)
+{
+    s_request = k_ring;
 }
 
 void sound_stop(void)

@@ -9,6 +9,7 @@
 
 // Demande le son d'une émotion ; remplace celui en cours. Sans effet pour les autres états.
 void sound_play(face_state_t state);
+void sound_play_ring(void);
 void sound_stop(void);
 bool sound_active(void);
 // Bloc suivant à 24 kHz pour la tâche de lecture ; 0 quand il n'y a plus rien à jouer.

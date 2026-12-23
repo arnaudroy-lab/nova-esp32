@@ -28,3 +28,9 @@ esp_err_t settings_save_wake(bool enabled);
 // Mot de passe de la page de réglage ; une chaîne vide l'efface.
 esp_err_t settings_load_access(char *pass, size_t pass_len);
 esp_err_t settings_save_access(const char *pass);
+// Bloc des alarmes enregistrées ; refusé si sa taille a changé d'une version à l'autre.
+esp_err_t settings_load_alarms(void *data, size_t len);
+esp_err_t settings_save_alarms(const void *data, size_t len);
+// Ville du bulletin météo ; chaîne vide si aucune.
+esp_err_t settings_load_city(char *city, size_t city_len);
+esp_err_t settings_save_city(const char *city);
