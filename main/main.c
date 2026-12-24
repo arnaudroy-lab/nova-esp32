@@ -19,7 +19,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-static const char *TAG = "grok_dot";
+static const char *TAG = "nova_dot";
 
 static void boot_button_task(void *arg)
 {

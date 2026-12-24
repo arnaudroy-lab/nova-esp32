@@ -102,7 +102,7 @@ Si le flash ne démarre pas, maintenir BOOT, appuyer sur RESET, puis relâcher B
 
 ## Mettre à jour par Wi-Fi
 
-Compiler (`idf.py build`), puis onglet Réglages → Mise à jour : envoyer `build/grok_dot.bin`. La carte redémarre seule.
+Compiler (`idf.py build`), puis onglet Réglages → Mise à jour : envoyer `build/nova_dot.bin`. La carte redémarre seule.
 
 La nouvelle version s'écrit à côté de l'ancienne. Elle n'est validée que si la page web répond après 30 s ; si la carte plante avant, ou reste 3 minutes sans page, elle revient à la précédente. Éteindre la carte dans les 30 premières secondes annule aussi la mise à jour. Un écran blanc sans plantage n'est pas détecté.
 

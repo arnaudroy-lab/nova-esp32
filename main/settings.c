@@ -1,5 +1,6 @@
 #include "settings.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_log.h"
@@ -7,7 +8,79 @@
 #include "nvs_flash.h"
 
 static const char *TAG = "settings";
-static const char *NS = "grokdot";
+static const char *NS = "novadot";
+// Nom sous lequel les versions précédentes rangeaient les réglages.
+static const char *OLD_NS = "grokdot";
+#define MIGRATE_MAX 24
+// Le plus gros réglage est un bloc (réseaux ou rappels), sous 1 Ko.
+#define MIGRATE_VALUE_MAX 1024
+
+static esp_err_t copy_entry(nvs_handle_t from, nvs_handle_t to, const nvs_entry_info_t *info, void *buffer)
+{
+    size_t len = MIGRATE_VALUE_MAX;
+    esp_err_t err;
+    switch (info->type) {
+    case NVS_TYPE_STR:
+        err = nvs_get_str(from, info->key, buffer, &len);
+        return err == ESP_OK ? nvs_set_str(to, info->key, buffer) : err;
+    case NVS_TYPE_BLOB:
+        err = nvs_get_blob(from, info->key, buffer, &len);
+        return err == ESP_OK ? nvs_set_blob(to, info->key, buffer, len) : err;
+    case NVS_TYPE_U8: {
+        uint8_t value;
+        err = nvs_get_u8(from, info->key, &value);
+        return err == ESP_OK ? nvs_set_u8(to, info->key, value) : err;
+    }
+    default:
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+}
+
+// Le projet a changé de nom : sans cette reprise, réseaux, clé, mot de passe et rappels seraient perdus.
+static void migrate_settings(void)
+{
+    // Les clés sont relevées avant d'écrire : une écriture pendant le parcours peut le dérouter.
+    static nvs_entry_info_t entries[MIGRATE_MAX];
+    int count = 0;
+    nvs_iterator_t it = NULL;
+    esp_err_t err = nvs_entry_find(NVS_DEFAULT_PART_NAME, OLD_NS, NVS_TYPE_ANY, &it);
+    while (err == ESP_OK && count < MIGRATE_MAX) {
+        nvs_entry_info(it, &entries[count++]);
+        err = nvs_entry_next(&it);
+    }
+    nvs_release_iterator(it);
+    if (count == 0) {
+        return;
+    }
+
+    nvs_handle_t from;
+    nvs_handle_t to;
+    if (nvs_open(OLD_NS, NVS_READWRITE, &from) != ESP_OK) {
+        return;
+    }
+    if (nvs_open(NS, NVS_READWRITE, &to) != ESP_OK) {
+        nvs_close(from);
+        return;
+    }
+    void *buffer = malloc(MIGRATE_VALUE_MAX);
+    err = buffer != NULL ? ESP_OK : ESP_ERR_NO_MEM;
+    for (int i = 0; i < count && err == ESP_OK; i++) {
+        err = copy_entry(from, to, &entries[i], buffer);
+    }
+    free(buffer);
+    if (err == ESP_OK) {
+        err = nvs_commit(to);
+    }
+    // L'ancien rangement n'est effacé qu'une fois tout recopié : sinon on réessaie au prochain démarrage.
+    if (err == ESP_OK && nvs_erase_all(from) == ESP_OK) {
+        nvs_commit(from);
+        ESP_LOGI(TAG, "%d réglages repris sous le nouveau nom", count);
+    } else {
+        ESP_LOGE(TAG, "reprise des réglages impossible : %s", esp_err_to_name(err));
+    }
+    nvs_close(to);
+    nvs_close(from);
+}
 
 // Une clé qui ne sert plus n'a pas à rester lisible dans la flash.
 static void drop_grok_settings(void)
@@ -33,6 +106,7 @@ esp_err_t settings_init(void)
         err = nvs_flash_init();
     }
     if (err == ESP_OK) {
+        migrate_settings();
         drop_grok_settings();
     }
     return err;

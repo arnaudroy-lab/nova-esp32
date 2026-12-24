@@ -145,7 +145,7 @@
     "</form></section><section><h2>Mise à jour</h2><p class=\"hint\" style=\"margin:0 0 12px\">Version installée : "
 
 #define PAGE_UPDATE_FILE \
-    "</p><form id=\"update\"><label>Fichier grok_dot.bin<input type=\"file\" name=\"bin\" accept=\".bin\" required></label>" \
+    "</p><form id=\"update\"><label>Fichier nova_dot.bin<input type=\"file\" name=\"bin\" accept=\".bin\" required></label>" \
     "<button type=\"submit\">Installer</button></form>" \
     "<progress id=\"bar\" max=\"100\" value=\"0\" hidden></progress>" \
     "<p class=\"hint\" id=\"upmsg\" role=\"status\">La carte redémarre ensuite toute seule.</p>"

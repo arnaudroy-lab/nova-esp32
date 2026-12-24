@@ -113,7 +113,7 @@ esp_err_t update_receive(httpd_req_t *req)
     if ((uint8_t)chunk[0] != ESP_IMAGE_HEADER_MAGIC || desc.magic_word != ESP_APP_DESC_MAGIC_WORD ||
         strncmp(desc.project_name, esp_app_get_description()->project_name, sizeof(desc.project_name)) != 0) {
         free(chunk);
-        return refuse(req, "400 Bad Request", "Ce n'est pas le fichier grok_dot.bin de Nova.");
+        return refuse(req, "400 Bad Request", "Ce n'est pas le fichier nova_dot.bin de Nova.");
     }
 
     esp_ota_handle_t ota;
