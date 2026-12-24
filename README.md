@@ -1,6 +1,14 @@
 # Nova
 
-Assistant de bureau sur la carte Waveshare ESP32-S3-Touch-LCD-1.46. L'écran rond montre un visage animé, et « Hey Nova » ou le maintien de l'écran lance une conversation avec Gemini Live.
+![Nova, assistant vocal de bureau sur ESP32-S3 : une figurine casquée dont le visage est l'écran rond de la carte](docs/presentation.jpg)
+
+Assistant vocal de bureau (projet Nova Dot) sur la carte Waveshare ESP32-S3-Touch-LCD-1.46. L'écran rond montre un visage animé, et « Hey Nova » ou le maintien de l'écran lance une conversation avec Gemini Live.
+
+- Conversation vocale, avec recherche Google pour la météo et les actualités
+- Visage animé, émotions sonores, réactions au toucher et au mouvement
+- Minuteurs, alarmes, rappels parlés et réveil avec bulletin
+- Page web : contrôles, discussion écrite, rappels et réglages
+- Jusqu'à 5 réseaux Wi-Fi et mise à jour sans fil
 
 ## Carte
 
@@ -11,24 +19,28 @@ ESP32-S3R8 (deux cœurs à 240 MHz), 512 Ko de SRAM, 8 Mo de PSRAM, 16 Mo de fla
 Au premier démarrage, ou si le réseau enregistré ne répond pas, le visage passe en réglage :
 
 1. Rejoindre le Wi-Fi `Nova` depuis un téléphone, avec le code de 8 caractères affiché sur l'écran. Il change à chaque démarrage : si le téléphone avait déjà mémorisé `Nova`, lui faire oublier ce réseau.
-2. Ouvrir `http://192.168.4.1`.
-3. Choisir le réseau de la maison, puis saisir le mot de passe et la clé Google AI Studio.
+2. Ouvrir `http://192.168.4.1` : la page s'affiche sur l'onglet Réglages.
+3. Sous « Se connecter et clé Gemini », choisir le réseau, saisir son mot de passe et la clé [Google AI Studio](https://aistudio.google.com/apikey).
 
-La carte retient jusqu'à 5 réseaux (onglet Réglages). Au démarrage et après une coupure, elle essaie d'abord le mieux capté. « Ajouter pour plus tard » enregistre un réseau hors de portée sans s'y connecter ; son mot de passe n'est alors pas vérifié.
+La carte retient jusqu'à 5 réseaux, listés sous « Réseaux connus ». Au démarrage et après une coupure, elle essaie d'abord le mieux capté. « Ajouter pour plus tard » enregistre un réseau hors de portée sans s'y connecter ; son mot de passe n'est alors pas vérifié.
 
 Pour changer seulement la clé, laisser le réseau sur « Garder le réseau actuel ». Un réseau n'est enregistré qu'après une connexion réussie. Si le réseau connu ne répondait pas au démarrage, la carte le réessaie toutes les 30 secondes tant que personne n'est connecté au portail.
 
-Une fois la carte sur le réseau de la maison, la même page reste accessible à son adresse IP. Elle est rangée en quatre onglets : Nova (contrôles et discussion), Rappels, Émotions et Réglages. Glisser sur l'écran pour régler le volume affiche l'adresse et le code demandé par la page. Ce code change à chaque démarrage, sauf si un mot de passe est défini dans la section « Accès » de la page (8 à 32 caractères, sans accents) ; il n'est alors plus affiché. En cas d'oubli, démarrer la carte hors de portée du Wi-Fi : la page du réseau « Nova » ne le demande pas et permet d'en changer. La page est en HTTP : quelqu'un d'autre sur le réseau de la maison pourrait intercepter ce qui y est saisi.
+## Page web
 
-La page a aussi une section « Émotions » : douze boutons qui déclenchent chacun une expression pendant quelques secondes. Ils sont refusés pendant une conversation.
+Une fois la carte sur le réseau de la maison, la même page reste accessible à son adresse IP. Elle est rangée en quatre onglets : Nova (contrôles et discussion), Rappels, Émotions et Réglages. Glisser sur l'écran pour régler le volume affiche l'adresse et le code demandé par la page. Ce code change à chaque démarrage, sauf si un mot de passe est défini sous « Accès » dans les Réglages (8 à 32 caractères, sans accents) ; il n'est alors plus affiché. En cas d'oubli, démarrer la carte hors de portée du Wi-Fi : la page du réseau « Nova » ne le demande pas et permet d'en changer. La page est en HTTP : quelqu'un d'autre sur le réseau de la maison pourrait intercepter ce qui y est saisi.
 
-La section « Contrôles » permet de mettre la carte en veille et de désactiver « Hey Nova ». Désactivé, le micro reste coupé au repos et après une réponse ; maintenir l'écran permet toujours de parler. Le choix est conservé après extinction.
+L'onglet Émotions a douze boutons qui déclenchent chacun une expression pendant quelques secondes. Ils sont refusés pendant une conversation.
 
-La section « Minuteurs et alarmes » et la voix partagent la même liste (8 au plus) : « mets un minuteur de 10 minutes », « réveille-moi à 7 h tous les jours », « annule l'alarme ». La sonnerie s'arrête d'un toucher, ou seule après une minute. Les alarmes sont conservées après extinction, pas les minuteurs. La carte doit être alimentée pour sonner.
+Les contrôles de l'onglet Nova permettent de mettre la carte en veille et de désactiver « Hey Nova ». Désactivé, le micro reste coupé au repos et après une réponse ; maintenir l'écran permet toujours de parler. Le choix est conservé après extinction.
 
-Un rappel peut avoir un texte (« rappelle-moi de sortir les poubelles à 19 h ») : après le carillon, Nova le dit à voix haute et l'affiche jusqu'au toucher. Une alarme peut aussi demander un bulletin : une fois arrêtée à la main, Nova donne la date, la météo de la ville réglée sur la page et les actualités.
+L'onglet Rappels et la voix partagent la même liste (8 au plus) : « mets un minuteur de 10 minutes », « réveille-moi à 7 h tous les jours », « annule l'alarme ». La sonnerie s'arrête d'un toucher, ou seule après une minute. Les alarmes sont conservées après extinction, pas les minuteurs. La carte doit être alimentée pour sonner.
 
-La section « Discuter » envoie une question tapée ; Nova répond à voix haute, sans rouvrir le micro ensuite. La réponse n'est pas affichée en texte.
+Un rappel peut avoir un texte (« rappelle-moi de sortir les poubelles à 19 h ») : après le carillon, Nova le dit à voix haute et l'affiche jusqu'au toucher. Une alarme peut aussi demander un bulletin : une fois arrêtée d'un toucher ou depuis la page, Nova donne la date, la météo et les actualités. La ville se règle dans les Réglages, sous « Météo du réveil ».
+
+Sous « Discuter », dans l'onglet Nova, on envoie une question tapée ; Nova répond à voix haute, sans rouvrir le micro ensuite. La réponse n'est pas affichée en texte.
+
+Quand la carte ne répond plus, la page l'indique par un bandeau ; si le code n'est plus valide, elle revient à sa saisie.
 
 Chaque émotion déclenchée par un geste ou par la page s'accompagne d'un petit son, au volume réglé (0 % les coupe). Les expressions choisies par Gemini pendant une conversation restent silencieuses.
 
@@ -66,18 +78,21 @@ L'heure et les phrases échangées ne sont pas affichées. L'heure reste tenue p
 
 | Fichier | Rôle |
 |---|---|
+| `main/main.c`, `main/board.c` | Démarrage, écran, tactile, alimentation |
 | `main/voice.c` | Micro, tours de parole, erreurs |
 | `main/gemini.c` | Liaison WebSocket avec Gemini Live |
 | `main/playback.c` | Lecture de la réponse et interruption |
 | `main/wake.c` | Détection de « Hey Nova » |
 | `main/face.c` | Visage, animations, gestes tactiles, jauge de volume |
 | `main/gestures.c` | Détection de la caresse, des secousses et de la tête en bas |
-| `main/net.c` | Wi-Fi et portail de réglage |
+| `main/net.c` | Wi-Fi et serveur de la page web |
+| `main/settings.c` | Réglages enregistrés en flash |
 | `main/wifi_list.c` | Liste des réseaux connus |
 | `main/update.c` | Mise à jour par Wi-Fi et retour arrière |
 | `main/sound.c` | Sons des émotions |
 | `main/alarms.c`, `main/reminder.c` | Minuteurs et alarmes |
-| `main/web_page.h` | Apparence de la page de réglage et des boutons d'émotion |
+| `main/web_page.h` | Contenu et apparence de la page web |
+| `main/presence.c` | Veille et réveil |
 
 Toutes les 10 secondes, le journal donne les images par seconde, la SRAM libre, son minimum et le plus grand bloc disponible. Les images ne sont comptées que lorsque l'écran change.
 
@@ -86,6 +101,7 @@ Toutes les 10 secondes, le journal donne les images par seconde, la SRAM libre, 
 - ESP-IDF 5.5
 - Câble USB-C de données
 - Carte Waveshare ESP32-S3-Touch-LCD-1.46
+- Une connexion Internet à la première compilation, pour télécharger les composants
 - Un réseau Wi-Fi 2,4 GHz
 - Une clé API Google AI Studio
 
@@ -110,13 +126,13 @@ Le câble reste utilisable : `idf.py -p PORT flash` écrit tout et repart sur la
 
 Le fichier n'est pas signé : qui connaît le mot de passe de la page peut installer un autre programme. La page est en HTTP, donc à réserver à un réseau de confiance.
 
-## Suite
+## Tests
 
-1. Vérifier sur la carte : conversation, interruption au toucher, volume, reprise après coupure de la box, portail.
-2. Relever la SRAM libre et les images par seconde pendant une conversation.
-
-Test des gestes, sur le Mac :
+La logique indépendante de la carte se teste sur le Mac :
 
 ```bash
 cc -Imain test/test_gestures.c main/gestures.c -o /tmp/test_gestures && /tmp/test_gestures
+cc -Imain test/test_alarms.c main/alarms.c -o /tmp/test_alarms && /tmp/test_alarms
+cc -Imain test/test_sound.c main/sound.c -lm -o /tmp/test_sound && /tmp/test_sound
+cc -Imain test/test_wifi_list.c main/wifi_list.c -o /tmp/test_wifi_list && /tmp/test_wifi_list
 ```
