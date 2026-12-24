@@ -1,8 +1,6 @@
 # Nova
 
-![Nova, assistant vocal de bureau sur ESP32-S3 : une figurine casquée dont le visage est l'écran rond de la carte](docs/presentation.jpg)
-
-<video src="[https://github.com](https://github.com/arnaudroy-lab/nova-esp32/blob/main/docs/nova-presentation.mp4)" controls width="720"></video>
+[![Démo du projet](https://github.com/arnaudroy-lab/nova-esp32/blob/main/docs/presentation.jpg)](https://github.com/arnaudroy-lab/nova-esp32/blob/main/docs/nova-presentation.mp4)
 Vidéo d'illustration : figurine générée par IA et voix de synthèse.
 
 Assistant vocal de bureau (projet Nova Dot) sur la carte Waveshare ESP32-S3-Touch-LCD-1.46. L'écran rond montre un visage animé, et « Hey Nova » ou le maintien de l'écran lance une conversation avec Gemini Live.
