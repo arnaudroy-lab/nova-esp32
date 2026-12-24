@@ -39,13 +39,19 @@
     "border-radius:16px 16px 4px 16px;overflow-wrap:anywhere}" \
     ".line{display:flex;gap:8px;margin-top:8px}.line input{margin:0;flex:1;min-width:0}.line button{width:130px}" \
     ".check{display:flex;gap:10px;align-items:center;margin:12px 0 0}.check input{width:auto;margin:0}" \
-    "#list{list-style:none;margin:0;padding:0}" \
-    "#list li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;" \
+    "#list,#nets{list-style:none;margin:0;padding:0}#nets{margin-bottom:8px}" \
+    "#list li,#nets li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;" \
     "border-bottom:1px solid #ffffff17;font-variant-numeric:tabular-nums}" \
-    "#list span{overflow-wrap:anywhere;min-width:0}" \
-    "#list button{width:auto;padding:6px 12px;font-size:13px}#stop{margin-bottom:10px}" \
+    "#list span,#nets span{overflow-wrap:anywhere;min-width:0}" \
+    "#list button,#nets button{width:auto;padding:6px 12px;font-size:13px}#stop{margin-bottom:10px}" \
     ".row{display:grid;grid-template-columns:1fr 1fr;gap:10px}" \
     "#voice[data-on=\"0\"]{color:#eaf2ff;background:#3a2433;border:1px solid #6b3446}" \
+    "nav{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;" \
+    "padding:6px;margin-bottom:16px;background:#0e1a33f2;border:1px solid #ffffff17;border-radius:16px}" \
+    "nav button{display:flex;flex-direction:column;align-items:center;padding:8px 2px;font-size:12px;" \
+    "color:#9db0d0;background:transparent}nav button span{font-size:20px}" \
+    "nav button[aria-selected=true]{color:#04101f;background:linear-gradient(135deg,#8fd3ff,#5a9bff)}" \
+    ".tab{display:none}.tab.on{display:block}" \
     ".ghost{color:#ff9b9b;background:transparent;border:1px solid #6b3446}" \
     ".hint{margin:10px 0 0;min-height:1.45em;font-size:14px;color:#9db0d0;text-align:center}" \
     "</style></head><body><main><header><div class=\"face\"><i></i><i></i></div><h1>Nova</h1>"
@@ -55,8 +61,16 @@
 #define EMOTION_BUTTON(name, icon, label) \
     "<button type=\"button\" data-e=\"" name "\"><span>" icon "</span>" label "</button>"
 
+#define TAB_BUTTON(id, icon, label) \
+    "<button type=\"button\" role=\"tab\" data-t=\"" id "\"><span>" icon "</span>" label "</button>"
+
 #define PAGE_CONTROLS(on, label) \
-    "<p>Assistant de bureau</p></header><section><h2>Contrôles</h2><div class=\"row\">" \
+    "<p>Assistant de bureau</p></header><nav role=\"tablist\">" \
+    TAB_BUTTON("home", "💬", "Nova") \
+    TAB_BUTTON("alarms", "⏰", "Rappels") \
+    TAB_BUTTON("moods", "🎭", "Émotions") \
+    TAB_BUTTON("setup", "⚙️", "Réglages") \
+    "</nav><div class=\"tab\" id=\"home\"><section><h2>Contrôles</h2><div class=\"row\">" \
     "<button type=\"button\" id=\"voice\" data-on=\"" on "\">" label "</button>" \
     "<button type=\"button\" id=\"sleep\">Mettre en veille</button></div>" \
     "<p class=\"hint\" id=\"ctl\" role=\"status\">Sans « Hey Nova », maintiens l'écran pour parler.</p></section>"
@@ -65,8 +79,8 @@
     "<section><h2>Discuter</h2><ul id=\"log\"></ul><form id=\"chat\">" \
     "<input id=\"q\" maxlength=\"200\" autocomplete=\"off\" enterkeyhint=\"send\" placeholder=\"Écris ta question\" " \
     "aria-label=\"Ta question\"><button type=\"submit\">Envoyer</button></form>" \
-    "<p class=\"hint\" id=\"said\" role=\"status\">Nova répond à voix haute.</p></section>" \
-    "<section><h2>Minuteurs et alarmes</h2>" \
+    "<p class=\"hint\" id=\"said\" role=\"status\">Nova répond à voix haute.</p></section></div>" \
+    "<div class=\"tab\" id=\"alarms\"><section><h2>Minuteurs et alarmes</h2>" \
     "<button type=\"button\" id=\"stop\" class=\"ghost\" hidden>Arrêter la sonnerie</button><ul id=\"list\"></ul>" \
     "<input id=\"note\" maxlength=\"60\" autocomplete=\"off\" placeholder=\"Rappel à dire (facultatif)\" " \
     "aria-label=\"Texte du rappel\">" \
@@ -76,10 +90,8 @@
     "<button type=\"submit\">Alarme</button></form>" \
     "<label class=\"check\"><input type=\"checkbox\" id=\"daily\">Répéter l'alarme chaque jour</label>" \
     "<label class=\"check\"><input type=\"checkbox\" id=\"bulletin\">Réveil avec météo et actualités</label>" \
-    "<form id=\"town\" class=\"line\"><input name=\"city\" maxlength=\"40\" placeholder=\"Ville pour la météo\" " \
-    "aria-label=\"Ville pour la météo\"><button type=\"submit\">Enregistrer</button></form>" \
-    "<p class=\"hint\" id=\"rem\" role=\"status\"></p></section>" \
-    "<section><h2>Émotions</h2><div class=\"grid\" id=\"emotions\">" \
+    "<p class=\"hint\" id=\"rem\" role=\"status\"></p></section></div>" \
+    "<div class=\"tab\" id=\"moods\"><section><h2>Émotions</h2><div class=\"grid\" id=\"emotions\">" \
     EMOTION_BUTTON("happy", "😊", "Joie") \
     EMOTION_BUTTON("sad", "😢", "Tristesse") \
     EMOTION_BUTTON("surprised", "😮", "Surprise") \
@@ -92,8 +104,18 @@
     EMOTION_BUTTON("upside", "🙃", "Tête en bas") \
     EMOTION_BUTTON("yawn", "🥱", "Bâillement") \
     EMOTION_BUTTON("wink", "😉", "Clin d'œil") \
-    "</div><p class=\"hint\" id=\"msg\" role=\"status\">Touche un bouton, Nova réagit.</p></section>" \
-    "<section><h2>Réglages</h2><form method=\"post\" action=\"/save\">"
+    "</div><p class=\"hint\" id=\"msg\" role=\"status\">Touche un bouton, Nova réagit.</p></section></div>" \
+    "<div class=\"tab\" id=\"setup\"><section><h2>Météo du réveil</h2>" \
+    "<form id=\"town\" class=\"line\"><input name=\"city\" maxlength=\"40\" placeholder=\"Ville pour la météo\" " \
+    "aria-label=\"Ville pour la météo\"><button type=\"submit\">Enregistrer</button></form>" \
+    "<p class=\"hint\" id=\"place\" role=\"status\"></p></section>" \
+    "<section><h2>Réseaux connus</h2><ul id=\"nets\"></ul>" \
+    "<form id=\"addnet\"><input name=\"ssid\" maxlength=\"32\" required placeholder=\"Nom du réseau\" " \
+    "aria-label=\"Nom du réseau à ajouter\"><input name=\"pass\" type=\"password\" maxlength=\"64\" " \
+    "placeholder=\"Mot de passe\" aria-label=\"Mot de passe du réseau\" style=\"margin:8px 0\">" \
+    "<button type=\"submit\">Ajouter pour plus tard</button></form>" \
+    "<p class=\"hint\" id=\"netmsg\" role=\"status\"></p></section>" \
+    "<section><h2>Se connecter et clé Gemini</h2><form method=\"post\" action=\"/save\">"
 
 // Le formulaire « Oublier » suit ces morceaux : le champ caché du code s'insère entre les deux.
 #define PAGE_FIELDS \
@@ -102,11 +124,11 @@
     "<label>Clé Google AI Studio pour Gemini<input name=\"gkey\" type=\"password\" maxlength=\"256\" " \
     "placeholder=\"Vide : garder la clé actuelle\"></label>" \
     "<button type=\"submit\">Enregistrer</button></form></section>" \
-    "<form method=\"post\" action=\"/forget\" onsubmit=\"return confirm('Oublier le réseau Wi-Fi ?')\">"
+    "<form method=\"post\" action=\"/forget\" onsubmit=\"return confirm('Oublier tous les réseaux Wi-Fi ?')\">"
 
 // Le formulaire du mot de passe suit « Oublier » ; le champ caché du code s'insère dans chacun.
 #define PAGE_ACCESS \
-    "<button type=\"submit\" class=\"ghost\">Oublier le Wi-Fi</button></form>" \
+    "<button type=\"submit\" class=\"ghost\">Oublier tous les réseaux</button></form>" \
     "<section style=\"margin-top:16px\"><h2>Accès</h2><form method=\"post\" action=\"/password\">" \
     "<label>Nouveau mot de passe de cette page<input name=\"newpass\" type=\"password\" minlength=\"8\" " \
     "maxlength=\"32\" autocomplete=\"new-password\" placeholder=\"8 caractères au moins\"></label>" \
@@ -116,7 +138,7 @@
 
 // Le code vient du champ caché ; il n'existe pas sur le Wi-Fi de réglage.
 #define PAGE_SCRIPT \
-    "</form></section><script>" \
+    "</form></section></div><script>" \
     "const $=i=>document.getElementById(i),code=document.querySelector('input[name=code]');" \
     "async function send(url,data,out,done){try{const r=await fetch(url,{method:'POST'," \
     "body:new URLSearchParams({code:code?code.value:'',...data})});" \
@@ -154,7 +176,22 @@
     "$('alarm').onsubmit=e=>{e.preventDefault();" \
     "rem({op:'alarm',time:e.target.time.value,text:note(),...($('daily').checked?{daily:'1'}:{})," \
     "...($('bulletin').checked?{bulletin:'1'}:{})})};" \
-    "$('town').onsubmit=e=>{e.preventDefault();const c=e.target.city;rem({op:'city',text:c.value.trim()});c.blur()};" \
+    "$('town').onsubmit=e=>{e.preventDefault();const c=e.target.city;c.blur();" \
+    "send('/reminders',{op:'city',text:c.value.trim()},$('place'),()=>{$('place').textContent='Ville enregistrée.'})};" \
     "$('stop').onclick=()=>rem({op:'stop'});" \
+    "function nets(data){send('/networks',data,$('netmsg'),async r=>{const d=await r.json(),ul=$('nets');ul.textContent='';" \
+    "for(const n of d.liste){const li=document.createElement('li'),t=document.createElement('span')," \
+    "b=document.createElement('button');t.textContent=n+(n==d.actuel?' · connecté':'');b.textContent='Supprimer';" \
+    "b.className='ghost';b.onclick=()=>{if(confirm('Supprimer '+n+' ?'))nets({op:'delete',ssid:n})};li.append(t,b);ul.append(li)}" \
+    "$('netmsg').textContent=d.refus?'Liste pleine : supprime d\\'abord un réseau.':d.liste.length+' sur 5'})}" \
+    "$('addnet').onsubmit=e=>{e.preventDefault();const f=e.target;" \
+    "nets({op:'add',ssid:f.ssid.value,pass:f.pass.value});f.reset()};" \
+    "nets({op:'list'});" \
+    "const nav=document.querySelector('nav');" \
+    "function open(id){for(const b of nav.children){const on=b.dataset.t==id;b.setAttribute('aria-selected',on);" \
+    "$(b.dataset.t).classList.toggle('on',on)}}" \
+    "nav.onclick=e=>{const b=e.target.closest('button');if(b){open(b.dataset.t);history.replaceState(null,'','#'+b.dataset.t)}};" \
+    /* Sans code, c'est le Wi-Fi de réglage : on arrive directement sur les réglages. */ \
+    "const asked=location.hash.slice(1);open([...nav.children].some(b=>b.dataset.t==asked)?asked:code?'home':'setup');" \
     "rem({op:'list'});setInterval(()=>{if(!document.hidden)rem({op:'list'})},2000);" \
     "</script>"

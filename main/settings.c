@@ -50,54 +50,47 @@ static bool read_str(const char *key, char *out, size_t out_len)
     return err == ESP_OK && out[0] != '\0';
 }
 
-bool settings_has_wifi(void)
-{
-    char ssid[SETTINGS_SSID_MAX + 1];
-    return read_str("ssid", ssid, sizeof(ssid));
-}
-
-esp_err_t settings_load_wifi(char *ssid, size_t ssid_len, char *pass, size_t pass_len)
-{
-    if (!read_str("ssid", ssid, ssid_len)) {
-        return ESP_ERR_NOT_FOUND;
-    }
-    if (!read_str("pass", pass, pass_len)) {
-        pass[0] = '\0';
-    }
-    return ESP_OK;
-}
-
-esp_err_t settings_save_wifi(const char *ssid, const char *pass)
+esp_err_t settings_save_networks(const wifi_list_t *list)
 {
     nvs_handle_t handle;
     esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
     if (err != ESP_OK) {
         return err;
     }
-    err = nvs_set_str(handle, "ssid", ssid);
+    err = nvs_set_blob(handle, "nets", list, sizeof(*list));
     if (err == ESP_OK) {
-        err = nvs_set_str(handle, "pass", pass ? pass : "");
-    }
-    if (err == ESP_OK) {
+        // L'ancien réseau unique ne doit pas garder une copie du mot de passe.
+        nvs_erase_key(handle, "ssid");
+        nvs_erase_key(handle, "pass");
         err = nvs_commit(handle);
     }
     nvs_close(handle);
-    ESP_LOGI(TAG, "réseau enregistré");
     return err;
 }
 
-esp_err_t settings_clear_wifi(void)
+void settings_load_networks(wifi_list_t *list)
 {
+    memset(list, 0, sizeof(*list));
     nvs_handle_t handle;
-    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
-    if (err != ESP_OK) {
-        return err;
+    if (nvs_open(NS, NVS_READONLY, &handle) == ESP_OK) {
+        size_t len = sizeof(*list);
+        const esp_err_t err = nvs_get_blob(handle, "nets", list, &len);
+        nvs_close(handle);
+        if (err == ESP_OK && len == sizeof(*list)) {
+            return;
+        }
+        memset(list, 0, sizeof(*list));
     }
-    nvs_erase_key(handle, "ssid");
-    nvs_erase_key(handle, "pass");
-    err = nvs_commit(handle);
-    nvs_close(handle);
-    return err;
+    // Mise à jour depuis la version à un seul réseau : on le reprend.
+    char ssid[SETTINGS_SSID_MAX + 1];
+    char pass[SETTINGS_PASS_MAX + 1];
+    if (read_str("ssid", ssid, sizeof(ssid))) {
+        if (!read_str("pass", pass, sizeof(pass))) {
+            pass[0] = '\0';
+        }
+        wifi_list_put(list, ssid, pass);
+        settings_save_networks(list);
+    }
 }
 
 bool settings_has_gemini(void)

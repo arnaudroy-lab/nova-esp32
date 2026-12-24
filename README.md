@@ -14,9 +14,11 @@ Au premier démarrage, ou si le réseau enregistré ne répond pas, le visage pa
 2. Ouvrir `http://192.168.4.1`.
 3. Choisir le réseau de la maison, puis saisir le mot de passe et la clé Google AI Studio.
 
+La carte retient jusqu'à 5 réseaux (onglet Réglages). Au démarrage et après une coupure, elle essaie d'abord le mieux capté. « Ajouter pour plus tard » enregistre un réseau hors de portée sans s'y connecter ; son mot de passe n'est alors pas vérifié.
+
 Pour changer seulement la clé, laisser le réseau sur « Garder le réseau actuel ». Un réseau n'est enregistré qu'après une connexion réussie. Si le réseau connu ne répondait pas au démarrage, la carte le réessaie toutes les 30 secondes tant que personne n'est connecté au portail.
 
-Une fois la carte sur le réseau de la maison, la même page reste accessible à son adresse IP. Glisser sur l'écran pour régler le volume affiche l'adresse et le code demandé par la page. Ce code change à chaque démarrage, sauf si un mot de passe est défini dans la section « Accès » de la page (8 à 32 caractères, sans accents) ; il n'est alors plus affiché. En cas d'oubli, démarrer la carte hors de portée du Wi-Fi : la page du réseau « Nova » ne le demande pas et permet d'en changer. La page est en HTTP : quelqu'un d'autre sur le réseau de la maison pourrait intercepter ce qui y est saisi.
+Une fois la carte sur le réseau de la maison, la même page reste accessible à son adresse IP. Elle est rangée en quatre onglets : Nova (contrôles et discussion), Rappels, Émotions et Réglages. Glisser sur l'écran pour régler le volume affiche l'adresse et le code demandé par la page. Ce code change à chaque démarrage, sauf si un mot de passe est défini dans la section « Accès » de la page (8 à 32 caractères, sans accents) ; il n'est alors plus affiché. En cas d'oubli, démarrer la carte hors de portée du Wi-Fi : la page du réseau « Nova » ne le demande pas et permet d'en changer. La page est en HTTP : quelqu'un d'autre sur le réseau de la maison pourrait intercepter ce qui y est saisi.
 
 La page a aussi une section « Émotions » : douze boutons qui déclenchent chacun une expression pendant quelques secondes. Ils sont refusés pendant une conversation.
 
@@ -71,6 +73,7 @@ L'heure et les phrases échangées ne sont pas affichées. L'heure reste tenue p
 | `main/face.c` | Visage, animations, gestes tactiles, jauge de volume |
 | `main/gestures.c` | Détection de la caresse, des secousses et de la tête en bas |
 | `main/net.c` | Wi-Fi et portail de réglage |
+| `main/wifi_list.c` | Liste des réseaux connus |
 | `main/sound.c` | Sons des émotions |
 | `main/alarms.c`, `main/reminder.c` | Minuteurs et alarmes |
 | `main/web_page.h` | Apparence de la page de réglage et des boutons d'émotion |

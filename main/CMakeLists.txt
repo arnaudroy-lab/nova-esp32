@@ -12,6 +12,7 @@ idf_component_register(
         "playback.c"
         "sound.c"
         "alarms.c"
+        "wifi_list.c"
         "reminder.c"
         "wake.c"
         "imu.c"

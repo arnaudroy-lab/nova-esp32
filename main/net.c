@@ -11,10 +11,12 @@
 #include "esp_lvgl_port.h"
 #include "esp_netif.h"
 #include "esp_random.h"
+#include "cJSON.h"
 #include "esp_wifi.h"
 #include "face.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
+#include "freertos/semphr.h"
 #include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "lwip/sockets.h"
@@ -50,6 +52,9 @@ static char s_pending_gemini[SETTINGS_KEY_MAX + 1];
 static char s_saved_ssid[SETTINGS_SSID_MAX + 1];
 static char s_saved_pass[SETTINGS_PASS_MAX + 1];
 static bool s_have_sta;
+// La liste sert à la tâche réseau et au serveur web.
+static wifi_list_t s_nets;
+static SemaphoreHandle_t s_nets_lock;
 // Vrai si le portail s'est ouvert faute de réseau, pas à la demande de l'utilisateur.
 static bool s_portal_fallback;
 static char s_ap_pass[AP_PASS_LEN + 1];
@@ -503,6 +508,57 @@ static esp_err_t reminders_post(httpd_req_t *req)
     return err;
 }
 
+// Gestion des réseaux connus. Les mots de passe ne repartent jamais vers la page.
+static esp_err_t networks_post(httpd_req_t *req)
+{
+    char body[768];
+    if (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body)) {
+        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "code");
+    }
+    char op[8];
+    char ssid[SETTINGS_SSID_MAX + 1];
+    char pass[SETTINGS_PASS_MAX + 1];
+    form_value(body, "op", op, sizeof(op));
+    form_value(body, "ssid", ssid, sizeof(ssid));
+    form_value(body, "pass", pass, sizeof(pass));
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "actuel", s_online ? s_saved_ssid : "");
+    xSemaphoreTake(s_nets_lock, portMAX_DELAY);
+    bool changed = false;
+    if (strcmp(op, "add") == 0) {
+        // Liste pleine : on refuse plutôt que d'effacer un réseau sans le dire.
+        changed = (wifi_list_count(&s_nets) < WIFI_LIST_MAX || wifi_list_find(&s_nets, ssid) != NULL) &&
+                  wifi_list_put(&s_nets, ssid, pass);
+        if (!changed) {
+            cJSON_AddTrueToObject(root, "refus");
+        }
+    } else if (strcmp(op, "delete") == 0) {
+        changed = wifi_list_remove(&s_nets, ssid);
+    }
+    if (changed) {
+        settings_save_networks(&s_nets);
+        s_have_sta = wifi_list_count(&s_nets) > 0;
+    }
+    cJSON *names = cJSON_AddArrayToObject(root, "liste");
+    for (int i = 0; i < wifi_list_count(&s_nets); i++) {
+        cJSON_AddItemToArray(names, cJSON_CreateString(s_nets.items[i].ssid));
+    }
+    xSemaphoreGive(s_nets_lock);
+    memset(pass, 0, sizeof(pass));
+    memset(body, 0, sizeof(body));
+
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (json == NULL) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "mémoire");
+    }
+    httpd_resp_set_type(req, "application/json");
+    const esp_err_t err = httpd_resp_sendstr(req, json);
+    free(json);
+    return err;
+}
+
 static esp_err_t save_post(httpd_req_t *req)
 {
     char body[2048];
@@ -526,8 +582,17 @@ static esp_err_t save_post(httpd_req_t *req)
     if (s_pending_ssid[0] == '\0') {
         strlcpy(s_pending_ssid, s_saved_ssid, sizeof(s_pending_ssid));
     }
-    if (s_pending_pass[0] == '\0' && strcmp(s_pending_ssid, s_saved_ssid) == 0) {
-        strlcpy(s_pending_pass, s_saved_pass, sizeof(s_pending_pass));
+    // Mot de passe laissé vide pour un réseau déjà connu : on reprend celui enregistré.
+    if (s_pending_pass[0] == '\0') {
+        xSemaphoreTake(s_nets_lock, portMAX_DELAY);
+        const wifi_net_t *known = wifi_list_find(&s_nets, s_pending_ssid);
+        if (known != NULL) {
+            strlcpy(s_pending_pass, known->pass, sizeof(s_pending_pass));
+        } else if (strcmp(s_pending_ssid, s_saved_ssid) == 0) {
+            // Retiré de la liste mais toujours connecté : « Garder le réseau actuel » doit marcher.
+            strlcpy(s_pending_pass, s_saved_pass, sizeof(s_pending_pass));
+        }
+        xSemaphoreGive(s_nets_lock);
     }
     if (s_pending_ssid[0] == '\0') {
         httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "nom du réseau manquant");
@@ -546,7 +611,10 @@ static esp_err_t forget_post(httpd_req_t *req)
     if (need_code() && (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body))) {
         return send_code_form(req, "Code incorrect.");
     }
-    settings_clear_wifi();
+    xSemaphoreTake(s_nets_lock, portMAX_DELAY);
+    memset(&s_nets, 0, sizeof(s_nets));
+    settings_save_networks(&s_nets);
+    xSemaphoreGive(s_nets_lock);
     s_have_sta = false;
     s_saved_ssid[0] = '\0';
     s_saved_pass[0] = '\0';
@@ -566,7 +634,7 @@ static void start_httpd(void)
     // La page reste ouverte en permanence : on épargne la RAM interne, rare après le Wi-Fi.
     config.stack_size = 8192;
     config.max_open_sockets = 3;
-    config.max_uri_handlers = 10;
+    config.max_uri_handlers = 12;
     if (httpd_start(&s_httpd, &config) != ESP_OK) {
         ESP_LOGE(TAG, "serveur de réglage indisponible");
         s_httpd = NULL;
@@ -588,6 +656,8 @@ static void start_httpd(void)
     httpd_register_uri_handler(s_httpd, &password);
     const httpd_uri_t reminders = { .uri = "/reminders", .method = HTTP_POST, .handler = reminders_post };
     httpd_register_uri_handler(s_httpd, &reminders);
+    const httpd_uri_t networks = { .uri = "/networks", .method = HTTP_POST, .handler = networks_post };
+    httpd_register_uri_handler(s_httpd, &networks);
     httpd_register_uri_handler(s_httpd, &save);
     httpd_register_uri_handler(s_httpd, &forget);
 }
@@ -743,6 +813,77 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     }
 }
 
+// Retient le réseau qui vient de répondre et le place en tête.
+static void remember_network(const char *ssid, const char *pass)
+{
+    strlcpy(s_saved_ssid, ssid, sizeof(s_saved_ssid));
+    strlcpy(s_saved_pass, pass, sizeof(s_saved_pass));
+    xSemaphoreTake(s_nets_lock, portMAX_DELAY);
+    const wifi_net_t *first = &s_nets.items[0];
+    // La flash n'est réécrite que si quelque chose change.
+    if (strcmp(first->ssid, ssid) != 0 || strcmp(first->pass, pass) != 0) {
+        wifi_list_put(&s_nets, ssid, pass);
+        settings_save_networks(&s_nets);
+    }
+    xSemaphoreGive(s_nets_lock);
+    s_have_sta = true;
+}
+
+// Force du signal de chaque réseau connu, pour commencer par le mieux capté.
+static void scan_known(const wifi_list_t *list, int8_t rssi[WIFI_LIST_MAX])
+{
+    memset(rssi, WIFI_LIST_UNSEEN, WIFI_LIST_MAX);
+    wifi_scan_config_t scan = { 0 };
+    if (esp_wifi_scan_start(&scan, true) != ESP_OK) {
+        return;
+    }
+    uint16_t count = 20;
+    wifi_ap_record_t *records = calloc(count, sizeof(*records));
+    if (records != NULL && esp_wifi_scan_get_ap_records(&count, records) == ESP_OK) {
+        for (int i = 0; i < wifi_list_count(list); i++) {
+            for (uint16_t j = 0; j < count; j++) {
+                if (strcmp((const char *)records[j].ssid, list->items[i].ssid) == 0 && records[j].rssi > rssi[i]) {
+                    rssi[i] = records[j].rssi;
+                }
+            }
+        }
+    }
+    free(records);
+}
+
+// Essaie les réseaux connus jusqu'au premier qui répond.
+static bool connect_known(bool announce)
+{
+    // Une copie : la page peut modifier la liste pendant les essais, qui durent.
+    static wifi_list_t list;
+    xSemaphoreTake(s_nets_lock, portMAX_DELAY);
+    list = s_nets;
+    xSemaphoreGive(s_nets_lock);
+
+    int order[WIFI_LIST_MAX] = { 0 };
+    int tries = wifi_list_count(&list);
+    // Avec un seul réseau, chercher d'abord ne ferait que retarder le démarrage.
+    if (tries > 1) {
+        int8_t rssi[WIFI_LIST_MAX];
+        scan_known(&list, rssi);
+        tries = wifi_list_order(&list, rssi, order);
+    }
+    for (int i = 0; i < tries; i++) {
+        const wifi_net_t *net = &list.items[order[i]];
+        if (connect_sta(net->ssid, net->pass, announce)) {
+            remember_network(net->ssid, net->pass);
+            // Les essais manqués ont pu demander une reconnexion, devenue inutile.
+            xEventGroupClearBits(s_events, RECONNECT_BIT);
+            return true;
+        }
+        esp_wifi_disconnect();
+        vTaskDelay(pdMS_TO_TICKS(300));
+    }
+    // Ces coupures volontaires ne doivent pas relancer aussitôt un tour complet.
+    xEventGroupClearBits(s_events, RECONNECT_BIT);
+    return false;
+}
+
 static void retry_saved_network(void)
 {
     // Quelqu'un est sur la page de réglage : on ne le coupe pas.
@@ -750,28 +891,20 @@ static void retry_saved_network(void)
     if (esp_wifi_ap_get_sta_list(&clients) != ESP_OK || clients.num > 0) {
         return;
     }
-    if (connect_sta(s_saved_ssid, s_saved_pass, false)) {
+    if (connect_known(false)) {
         ESP_LOGI(TAG, "réseau retrouvé");
         stop_portal();
         ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
         show_face(FACE_IDLE);
-    } else {
-        esp_wifi_disconnect();
     }
 }
 
 static void net_task(void *arg)
 {
     (void)arg;
-    char ssid[SETTINGS_SSID_MAX + 1];
-    char pass[SETTINGS_PASS_MAX + 1];
-
-    if (settings_load_wifi(ssid, sizeof(ssid), pass, sizeof(pass)) == ESP_OK) {
-        strlcpy(s_saved_ssid, ssid, sizeof(s_saved_ssid));
-        strlcpy(s_saved_pass, pass, sizeof(s_saved_pass));
-        s_have_sta = true;
+    if (s_have_sta) {
         ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-        if (connect_sta(ssid, pass, true)) {
+        if (connect_known(true)) {
             ESP_LOGI(TAG, "réseau connecté");
             stop_portal();
             start_httpd();
@@ -822,10 +955,7 @@ static void net_task(void *arg)
             // Le réseau n'est enregistré qu'après une connexion réussie : une faute de frappe
             // ne doit pas effacer celui qui marchait.
             if (connect_sta(s_pending_ssid, s_pending_pass, true)) {
-                settings_save_wifi(s_pending_ssid, s_pending_pass);
-                strlcpy(s_saved_ssid, s_pending_ssid, sizeof(s_saved_ssid));
-                strlcpy(s_saved_pass, s_pending_pass, sizeof(s_saved_pass));
-                s_have_sta = true;
+                remember_network(s_pending_ssid, s_pending_pass);
                 show_banner(NULL, NULL);
                 show_face(FACE_HAPPY);
                 vTaskDelay(pdMS_TO_TICKS(1200));
@@ -840,7 +970,7 @@ static void net_task(void *arg)
         }
         if ((bits & RECONNECT_BIT) && !s_setup && s_have_sta && !s_online) {
             ESP_LOGI(TAG, "reconnexion au réseau");
-            if (connect_sta(s_saved_ssid, s_saved_pass, false)) {
+            if (connect_known(false)) {
                 show_banner(NULL, NULL);
             } else {
                 show_face(FACE_CONFUSED);
@@ -872,6 +1002,13 @@ esp_err_t net_start(void)
     // Tiré après le démarrage radio, qui alimente le générateur aléatoire.
     make_ap_password();
     load_access();
+
+    s_nets_lock = xSemaphoreCreateMutex();
+    if (s_nets_lock == NULL) {
+        return ESP_ERR_NO_MEM;
+    }
+    settings_load_networks(&s_nets);
+    s_have_sta = wifi_list_count(&s_nets) > 0;
 
     // La pile reste en RAM interne : la lecture NVS coupe le cache, incompatible avec la PSRAM.
     if (xTaskCreate(net_task, "net", 8192, NULL, 5, NULL) != pdPASS) {
