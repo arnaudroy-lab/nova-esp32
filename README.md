@@ -74,6 +74,7 @@ L'heure et les phrases échangées ne sont pas affichées. L'heure reste tenue p
 | `main/gestures.c` | Détection de la caresse, des secousses et de la tête en bas |
 | `main/net.c` | Wi-Fi et portail de réglage |
 | `main/wifi_list.c` | Liste des réseaux connus |
+| `main/update.c` | Mise à jour par Wi-Fi et retour arrière |
 | `main/sound.c` | Sons des émotions |
 | `main/alarms.c`, `main/reminder.c` | Minuteurs et alarmes |
 | `main/web_page.h` | Apparence de la page de réglage et des boutons d'émotion |
@@ -98,6 +99,16 @@ idf.py -p PORT flash monitor
 ```
 
 Si le flash ne démarre pas, maintenir BOOT, appuyer sur RESET, puis relâcher BOOT.
+
+## Mettre à jour par Wi-Fi
+
+Compiler (`idf.py build`), puis onglet Réglages → Mise à jour : envoyer `build/grok_dot.bin`. La carte redémarre seule.
+
+La nouvelle version s'écrit à côté de l'ancienne. Elle n'est validée que si la page web répond après 30 s ; si la carte plante avant, ou reste 3 minutes sans page, elle revient à la précédente. Éteindre la carte dans les 30 premières secondes annule aussi la mise à jour. Un écran blanc sans plantage n'est pas détecté.
+
+Le câble reste utilisable : `idf.py -p PORT flash` écrit tout et repart sur la version envoyée. Il est obligatoire la première fois, et pour changer les partitions, le bootloader ou le modèle vocal : la page n'envoie que l'application.
+
+Le fichier n'est pas signé : qui connaît le mot de passe de la page peut installer un autre programme. La page est en HTTP, donc à réserver à un réseau de confiance.
 
 ## Suite
 

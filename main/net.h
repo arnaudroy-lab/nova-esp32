@@ -14,3 +14,5 @@ bool net_get_ip(char *out, size_t out_len);
 // Code de la page de réglage, à montrer sur l'écran seulement ; NULL si la page n'en demande pas.
 const char *net_get_code(void);
 void net_wait_initial(void);
+// Vrai si la page web est servie.
+bool net_serving(void);

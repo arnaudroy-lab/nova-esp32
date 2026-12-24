@@ -33,3 +33,6 @@ CONFIG_MODEL_IN_FLASH=y
 CONFIG_SR_WN_WN10_HEYNOVA=y
 CONFIG_SR_MN_CN_NONE=y
 CONFIG_SR_MN_EN_NONE=y
+
+# Une mise à jour par Wi-Fi qui ne démarre pas correctement est abandonnée.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

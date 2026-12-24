@@ -24,6 +24,8 @@
 #include "reminder.h"
 #include <sys/time.h>
 #include "settings.h"
+#include "update.h"
+#include "esp_app_desc.h"
 #include "voice.h"
 #include "wake.h"
 #include "web_page.h"
@@ -290,7 +292,8 @@ static esp_err_t send_settings_page(httpd_req_t *req, const char *code)
     const char *controls = wake_enabled() ? PAGE_CONTROLS("1", "Hey Nova : activé")
                                           : PAGE_CONTROLS("0", "Hey Nova : désactivé");
     const char *parts[] = { PAGE_HEAD, controls, PAGE_EMOTIONS, hidden, networks, PAGE_FIELDS,
-                            hidden, PAGE_ACCESS, hidden, PAGE_SCRIPT PAGE_TAIL };
+                            hidden, PAGE_ACCESS, hidden, PAGE_UPDATE, esp_app_get_description()->version,
+                            PAGE_UPDATE_FILE, PAGE_SCRIPT PAGE_TAIL };
     esp_err_t err = ESP_OK;
     for (size_t i = 0; i < sizeof(parts) / sizeof(parts[0]) && err == ESP_OK; i++) {
         // Un morceau vide terminerait la réponse.
@@ -559,6 +562,18 @@ static esp_err_t networks_post(httpd_req_t *req)
     return err;
 }
 
+// Le code arrive dans un en-tête, le corps étant le fichier. L'en-tête est exigé même sans code :
+// un autre site ne peut pas l'ajouter à une requête vers la carte.
+static esp_err_t update_post(httpd_req_t *req)
+{
+    char body[5 + SETTINGS_ACCESS_MAX * 3 + 4] = "code=";
+    if (httpd_req_get_hdr_value_str(req, "X-Nova-Code", body + 5, sizeof(body) - 5) != ESP_OK || !code_ok(body)) {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "code");
+        return ESP_FAIL;
+    }
+    return update_receive(req);
+}
+
 static esp_err_t save_post(httpd_req_t *req)
 {
     char body[2048];
@@ -634,7 +649,7 @@ static void start_httpd(void)
     // La page reste ouverte en permanence : on épargne la RAM interne, rare après le Wi-Fi.
     config.stack_size = 8192;
     config.max_open_sockets = 3;
-    config.max_uri_handlers = 12;
+    config.max_uri_handlers = 13;
     if (httpd_start(&s_httpd, &config) != ESP_OK) {
         ESP_LOGE(TAG, "serveur de réglage indisponible");
         s_httpd = NULL;
@@ -658,6 +673,8 @@ static void start_httpd(void)
     httpd_register_uri_handler(s_httpd, &reminders);
     const httpd_uri_t networks = { .uri = "/networks", .method = HTTP_POST, .handler = networks_post };
     httpd_register_uri_handler(s_httpd, &networks);
+    const httpd_uri_t update = { .uri = "/update", .method = HTTP_POST, .handler = update_post };
+    httpd_register_uri_handler(s_httpd, &update);
     httpd_register_uri_handler(s_httpd, &save);
     httpd_register_uri_handler(s_httpd, &forget);
 }
@@ -1054,6 +1071,11 @@ const char *net_get_code(void)
 bool net_is_online(void)
 {
     return s_online;
+}
+
+bool net_serving(void)
+{
+    return s_httpd != NULL;
 }
 
 void net_wait_initial(void)

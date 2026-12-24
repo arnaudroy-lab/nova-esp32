@@ -14,5 +14,8 @@ i2c_master_bus_handle_t board_i2c_bus(void);
 void board_set_backlight(uint8_t percent);
 float board_battery_volts(void);
 void board_power_off(void);
+// Garde l'alimentation pendant un redémarrage logiciel, sur batterie aussi.
+void board_hold_power(void);
+void board_restart(void);
 // Images complètes envoyées à l'écran depuis le dernier appel.
 uint32_t board_take_frames(void);

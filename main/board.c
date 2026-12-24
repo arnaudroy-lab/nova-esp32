@@ -17,6 +17,7 @@
 #include "esp_lcd_spd2010.h"
 #include "esp_lcd_touch_spd2010.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_lvgl_port.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -69,6 +70,8 @@ static void power_hold(void)
     };
     ESP_ERROR_CHECK(gpio_config(&power));
     gpio_set_level(BOARD_PWR_PIN, 1);
+    // Après board_restart la broche est encore verrouillée haute : on la libère une fois pilotée.
+    gpio_hold_dis(BOARD_PWR_PIN);
 }
 
 static esp_err_t i2c_init(void)
@@ -189,6 +192,17 @@ float board_battery_volts(void)
 
     // Le pont de la carte divise la tension batterie par 3, avec la correction de la démo.
     return ((float)millivolts * 3.0f / 1000.0f) / 0.990476f;
+}
+
+void board_hold_power(void)
+{
+    gpio_hold_en(BOARD_PWR_PIN);
+}
+
+void board_restart(void)
+{
+    board_hold_power();
+    esp_restart();
 }
 
 void board_power_off(void)

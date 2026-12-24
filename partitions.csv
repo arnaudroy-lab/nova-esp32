@@ -1,5 +1,8 @@
-# Le firmware embarque maintenant le détecteur de réveil ; les modèles restent à part.
+# Deux emplacements d'application : une mise à jour s'écrit à côté de la version qui tourne.
+# nvs ne bouge jamais : il contient les réseaux, la clé Gemini et les rappels.
 nvs,      data, nvs,     0x9000,   0x6000,
 phy_init, data, phy,     0xf000,   0x1000,
-factory,  app,  factory, 0x10000,  0x600000,
-model,    data, spiffs,  0x610000, 0x400000,
+ota_0,    app,  ota_0,   0x10000,  0x400000,
+ota_1,    app,  ota_1,   0x410000, 0x400000,
+model,    data, spiffs,  0x810000, 0x400000,
+otadata,  data, ota,     0xc10000, 0x2000,

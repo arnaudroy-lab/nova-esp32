@@ -52,6 +52,8 @@
     "color:#9db0d0;background:transparent}nav button span{font-size:20px}" \
     "nav button[aria-selected=true]{color:#04101f;background:linear-gradient(135deg,#8fd3ff,#5a9bff)}" \
     ".tab{display:none}.tab.on{display:block}" \
+    "progress{width:100%;margin-top:12px}" \
+    "#off{margin:0 0 12px;padding:10px;text-align:center;border-radius:12px;background:#3a2433;border:1px solid #6b3446}" \
     ".ghost{color:#ff9b9b;background:transparent;border:1px solid #6b3446}" \
     ".hint{margin:10px 0 0;min-height:1.45em;font-size:14px;color:#9db0d0;text-align:center}" \
     "</style></head><body><main><header><div class=\"face\"><i></i><i></i></div><h1>Nova</h1>"
@@ -65,7 +67,8 @@
     "<button type=\"button\" role=\"tab\" data-t=\"" id "\"><span>" icon "</span>" label "</button>"
 
 #define PAGE_CONTROLS(on, label) \
-    "<p>Assistant de bureau</p></header><nav role=\"tablist\">" \
+    "<p>Assistant de bureau</p></header><p id=\"off\" role=\"alert\" hidden>Nova ne répond pas. Nouvel essai…</p>" \
+    "<nav role=\"tablist\">" \
     TAB_BUTTON("home", "💬", "Nova") \
     TAB_BUTTON("alarms", "⏰", "Rappels") \
     TAB_BUTTON("moods", "🎭", "Émotions") \
@@ -137,17 +140,31 @@
     "Revenir au code de l'écran</button>"
 
 // Le code vient du champ caché ; il n'existe pas sur le Wi-Fi de réglage.
+// La version installée s'insère entre ces deux morceaux.
+#define PAGE_UPDATE \
+    "</form></section><section><h2>Mise à jour</h2><p class=\"hint\" style=\"margin:0 0 12px\">Version installée : "
+
+#define PAGE_UPDATE_FILE \
+    "</p><form id=\"update\"><label>Fichier grok_dot.bin<input type=\"file\" name=\"bin\" accept=\".bin\" required></label>" \
+    "<button type=\"submit\">Installer</button></form>" \
+    "<progress id=\"bar\" max=\"100\" value=\"0\" hidden></progress>" \
+    "<p class=\"hint\" id=\"upmsg\" role=\"status\">La carte redémarre ensuite toute seule.</p>"
+
 #define PAGE_SCRIPT \
-    "</form></section></div><script>" \
+    "</section></div><script>" \
     "const $=i=>document.getElementById(i),code=document.querySelector('input[name=code]');" \
     "async function send(url,data,out,done){try{const r=await fetch(url,{method:'POST'," \
+    "signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined," \
     "body:new URLSearchParams({code:code?code.value:'',...data})});" \
+    "$('off').hidden=true;" \
+    /* Code refusé : il a changé, souvent après un redémarrage. Retour à sa saisie. */ \
+    "if(r.status==403){location.replace('/');return}" \
     "if(r.ok){done(r);return}" \
     "out.textContent=r.status==409?'Nova est occupée, réessaie dans un instant.'" \
     ":r.status==503?'Voix indisponible : vérifie le Wi-Fi et la clé Gemini.'" \
     ":r.status==400?'Refusé : liste pleine (8 au plus) ou heure inconnue.'" \
-    ":'Code refusé : recharge la page et saisis le nouveau code.'}" \
-    "catch(_){out.textContent='Nova ne répond pas.'}}" \
+    ":'Erreur de Nova, réessaie.'}" \
+    "catch(_){$('off').hidden=false;out.textContent='Nova ne répond pas.'}}" \
     "$('emotions').onclick=e=>{const b=e.target.closest('button');if(!b)return;" \
     "send('/emotion',{name:b.dataset.e},$('msg'),()=>{$('msg').textContent=b.lastChild.textContent+' !';" \
     "b.classList.add('on');setTimeout(()=>b.classList.remove('on'),600)})};" \
@@ -193,5 +210,17 @@
     "nav.onclick=e=>{const b=e.target.closest('button');if(b){open(b.dataset.t);history.replaceState(null,'','#'+b.dataset.t)}};" \
     /* Sans code, c'est le Wi-Fi de réglage : on arrive directement sur les réglages. */ \
     "const asked=location.hash.slice(1);open([...nav.children].some(b=>b.dataset.t==asked)?asked:code?'home':'setup');" \
-    "rem({op:'list'});setInterval(()=>{if(!document.hidden)rem({op:'list'})},2000);" \
+    /* XMLHttpRequest plutôt que fetch : lui seul donne l'avancement de l'envoi. */ \
+    "let sending=false;$('update').onsubmit=e=>{e.preventDefault();const f=e.target.bin.files[0];" \
+    "if(!f||sending||!confirm('Installer '+f.name+' ?'))return;" \
+    "const x=new XMLHttpRequest(),bar=$('bar'),out=$('upmsg'),end=t=>{sending=false;bar.hidden=true;out.textContent=t};" \
+    "sending=true;bar.hidden=false;bar.value=0;out.textContent='Envoi en cours, ne débranche pas la carte.';" \
+    "x.upload.onprogress=p=>{bar.value=100*p.loaded/p.total};" \
+    "x.onload=()=>{if(x.status==403){location.replace('/');return}if(x.status!=200){end(x.responseText);return}" \
+    "end('Installée. Redémarrage, la page se recharge dans 30 s.');setTimeout(()=>location.reload(),30000)};" \
+    "x.onerror=()=>end('Envoi interrompu. Vérifie la version après rechargement.');" \
+    "x.open('POST','/update');x.setRequestHeader('X-Nova-Code',encodeURIComponent(code?code.value:''));x.send(f)};" \
+    "const poll=()=>{if(!document.hidden&&!sending)rem({op:'list'})};" \
+    /* Au retour sur l'onglet, on vérifie tout de suite au lieu d'attendre le prochain tour. */ \
+    "document.addEventListener('visibilitychange',poll);rem({op:'list'});setInterval(poll,2000);" \
     "</script>"
