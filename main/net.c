@@ -663,6 +663,16 @@ static esp_err_t forget_post(httpd_req_t *req)
     return ESP_OK;
 }
 
+// Recharger la page après une connexion redemande « /open », qui n'existe qu'en envoi de formulaire :
+// on revient à l'accueil au lieu d'afficher l'erreur du serveur.
+static esp_err_t go_home(httpd_req_t *req, httpd_err_code_t error)
+{
+    (void)error;
+    httpd_resp_set_status(req, "303 See Other");
+    httpd_resp_set_hdr(req, "Location", "/");
+    return httpd_resp_send(req, NULL, 0);
+}
+
 static void start_httpd(void)
 {
     if (s_httpd != NULL) {
@@ -703,6 +713,7 @@ static void start_httpd(void)
     httpd_register_uri_handler(s_httpd, &release);
     httpd_register_uri_handler(s_httpd, &save);
     httpd_register_uri_handler(s_httpd, &forget);
+    httpd_register_err_handler(s_httpd, HTTPD_405_METHOD_NOT_ALLOWED, go_home);
 }
 
 static void dns_task(void *arg)
