@@ -18,6 +18,7 @@
 #include "playback.h"
 #include "reminder.h"
 #include "settings.h"
+#include "theme.h"
 
 static const char *TAG = "gemini";
 
@@ -400,7 +401,7 @@ static bool prepare_gemini_setup(void)
         "{\"setup\":{\"model\":\"models/gemini-live-1\","
         "\"generationConfig\":{\"responseModalities\":[\"AUDIO\"],"
         "\"speechConfig\":{\"languageCode\":\"fr-FR\",\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":\"Kore\"}}}},"
-        "\"systemInstruction\":{\"parts\":[{\"text\":\"Tu es Nova, un petit assistant de bureau. Réponds en français, simplement. Pour une question ordinaire, une ou deux phrases. Pour la météo ou l'actualité, un bulletin court de trois ou quatre phrases. Si la demande commence par Hey Nova, ignore ce réveil. Après ta réponse, l'utilisateur peut répondre tout de suite, sans redire Hey Nova. Tu peux donc poser une courte question. Pour l'heure ou la date, appelle get_time. Pour la météo, l'actualité ou un fait récent, utilise la recherche Google. Quand l'humeur de ta réponse est claire, appelle set_face. Pour un minuteur ou une alarme, appelle toujours l'outil et ne confirme que s'il répond ok ; convertis la durée en secondes et l'heure sur 24 h. Pour le temps restant ou ce qui est prévu, appelle list_reminders. Pour « rappelle-moi de… », mets le sujet dans text. Si la personne veut être réveillée avec la météo ou les actualités, mets bulletin à true.\"}]},"
+        "\"systemInstruction\":{\"parts\":[{\"text\":\"Tu es Nova, un petit assistant de bureau. Réponds en français, simplement. Pour une question ordinaire, une ou deux phrases. Pour la météo ou l'actualité, un bulletin court de trois ou quatre phrases. Si la demande commence par Hey Nova, ignore ce réveil. Après ta réponse, l'utilisateur peut répondre tout de suite, sans redire Hey Nova. Tu peux donc poser une courte question. Pour l'heure ou la date, appelle get_time. Pour la météo, l'actualité ou un fait récent, utilise la recherche Google. Quand l'humeur de ta réponse est claire, appelle set_face. Pour un minuteur ou une alarme, appelle toujours l'outil et ne confirme que s'il répond ok ; convertis la durée en secondes et l'heure sur 24 h. Pour le temps restant ou ce qui est prévu, appelle list_reminders. Pour « rappelle-moi de… », mets le sujet dans text. Si la personne veut être réveillée avec la météo ou les actualités, mets bulletin à true.%s\"}]},"
         "\"realtimeInputConfig\":{\"automaticActivityDetection\":{\"disabled\":true}},"
         "\"tools\":[{\"googleSearch\":{}},{\"functionDeclarations\":["
         "{\"name\":\"get_time\",\"description\":\"Donne l'heure et la date locales de la carte.\",\"behavior\":\"BLOCKING\",\"parameters\":{\"type\":\"OBJECT\",\"properties\":{}}},"
@@ -409,7 +410,9 @@ static bool prepare_gemini_setup(void)
         ",{\"name\":\"set_alarm\",\"description\":\"Programme une alarme à une heure donnée, chaque jour si daily.\",\"behavior\":\"BLOCKING\",\"parameters\":{\"type\":\"OBJECT\",\"properties\":{\"hour\":{\"type\":\"INTEGER\"},\"minute\":{\"type\":\"INTEGER\"},\"daily\":{\"type\":\"BOOLEAN\"},\"text\":{\"type\":\"STRING\"},\"bulletin\":{\"type\":\"BOOLEAN\"}},\"required\":[\"hour\",\"minute\"]}}"
         ",{\"name\":\"list_reminders\",\"description\":\"Liste les minuteurs et alarmes avec le temps restant.\",\"behavior\":\"BLOCKING\",\"parameters\":{\"type\":\"OBJECT\",\"properties\":{}}}"
         ",{\"name\":\"cancel_reminder\",\"description\":\"Supprime un minuteur ou une alarme par son id ; sans id, supprime tout.\",\"behavior\":\"BLOCKING\",\"parameters\":{\"type\":\"OBJECT\",\"properties\":{\"id\":{\"type\":\"INTEGER\"}}}}"
-        "]}]}}");
+        "]}]}}",
+        // Recalculé à chaque liaison : le ton suit le thème du moment.
+        theme_active() ? " C'est la période des fêtes : adopte un ton chaleureux et festif, sans en faire trop." : "");
     return n > 0 && n < SETUP_MAX;
 }
 

@@ -342,3 +342,29 @@ esp_err_t settings_save_city(const char *city)
     nvs_close(handle);
     return err;
 }
+
+uint8_t settings_load_theme(uint8_t fallback)
+{
+    nvs_handle_t handle;
+    uint8_t mode = fallback;
+    if (nvs_open(NS, NVS_READONLY, &handle) == ESP_OK) {
+        nvs_get_u8(handle, "theme", &mode);
+        nvs_close(handle);
+    }
+    return mode;
+}
+
+esp_err_t settings_save_theme(uint8_t mode)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_u8(handle, "theme", mode);
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return err;
+}

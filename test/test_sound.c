@@ -38,6 +38,14 @@ int main(void)
     sound_play_ring();
     assert(drain(&peak) > 2400 && peak > 3000);
 
+    // Carillon de fête : plus long que le son habituel de la joie.
+    sound_play(FACE_HAPPY);
+    const int usual = drain(&peak);
+    sound_set_festive(true);
+    sound_play(FACE_HAPPY);
+    assert(drain(&peak) > usual && peak > 3000 && peak <= 12000);
+    sound_set_festive(false);
+
     // Les états de conversation restent muets.
     sound_play(FACE_LISTENING);
     assert(!sound_active() && drain(&peak) == 0);

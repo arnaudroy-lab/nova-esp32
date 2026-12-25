@@ -25,6 +25,7 @@
 #include "reminder.h"
 #include <sys/time.h>
 #include "settings.h"
+#include "theme.h"
 #include "update.h"
 #include "esp_app_desc.h"
 #include "voice.h"
@@ -292,7 +293,10 @@ static esp_err_t send_settings_page(httpd_req_t *req, const char *code)
     // Le bouton montre l'état réel au chargement.
     const char *controls = wake_enabled() ? PAGE_CONTROLS("1", "Hey Nova : activé")
                                           : PAGE_CONTROLS("0", "Hey Nova : désactivé");
-    const char *parts[] = { PAGE_HEAD, controls, PAGE_EMOTIONS, hidden, networks, PAGE_FIELDS,
+    static const char *const theme_pages[] = { PAGE_THEME(" selected", "", ""), PAGE_THEME("", " selected", ""),
+                                               PAGE_THEME("", "", " selected") };
+    const int theme = theme_mode() <= FESTIVE_NEVER ? (int)theme_mode() : 0;
+    const char *parts[] = { PAGE_HEAD, controls, PAGE_EMOTIONS, theme_pages[theme], PAGE_SETUP, hidden, networks, PAGE_FIELDS,
                             hidden, PAGE_ACCESS, hidden, PAGE_UPDATE, esp_app_get_description()->version,
                             PAGE_UPDATE_FILE, PAGE_SCRIPT PAGE_TAIL };
     esp_err_t err = ESP_OK;
@@ -425,6 +429,16 @@ static esp_err_t action_post(httpd_req_t *req)
         }
         wake_set_enabled(enabled);
         return httpd_resp_sendstr(req, "ok");
+    }
+    // Thème de fête : « theme_auto », « theme_on » ou « theme_off ».
+    static const char *const themes[] = { "theme_auto", "theme_on", "theme_off" };
+    for (int i = 0; i < 3; i++) {
+        if (strcmp(name, themes[i]) == 0) {
+            if (theme_set_mode((festive_mode_t)i) != ESP_OK) {
+                return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "mémoire");
+            }
+            return httpd_resp_sendstr(req, "ok");
+        }
     }
     if (strcmp(name, "sleep") == 0) {
         face_state_t state = FACE_IDLE;

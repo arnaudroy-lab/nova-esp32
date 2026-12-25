@@ -8,6 +8,7 @@
 #include "release.h"
 #include "reminder.h"
 #include "settings.h"
+#include "theme.h"
 #include "update.h"
 #include "voice.h"
 #include "wake.h"
@@ -174,6 +175,7 @@ void app_main(void)
     ESP_ERROR_CHECK(settings_init());
     // Lancée tôt : la surveillance doit tourner même si la suite du démarrage se bloque.
     update_start();
+    theme_init();
     ESP_ERROR_CHECK(board_init());
 
     if (!lvgl_port_lock(0)) {

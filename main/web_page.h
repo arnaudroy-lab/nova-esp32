@@ -110,7 +110,11 @@
     EMOTION_BUTTON("upside", "🙃", "Tête en bas") \
     EMOTION_BUTTON("yawn", "🥱", "Bâillement") \
     EMOTION_BUTTON("wink", "😉", "Clin d'œil") \
-    "</div><p class=\"hint\" id=\"msg\" role=\"status\">Touche un bouton, Nova réagit.</p></section></div>" \
+    "</div><p class=\"hint\" id=\"msg\" role=\"status\">Touche un bouton, Nova réagit.</p>"
+
+// Le bloc du thème s'insère ici, dans l'onglet Émotions ; il commence par fermer la section ci-dessus.
+#define PAGE_SETUP \
+    "</section></div>" \
     "<div class=\"tab\" id=\"setup\"><section><h2>Météo du réveil</h2>" \
     "<form id=\"town\" class=\"line\"><input name=\"city\" maxlength=\"40\" placeholder=\"Ville pour la météo\" " \
     "aria-label=\"Ville pour la météo\"><button type=\"submit\">Enregistrer</button></form>" \
@@ -156,6 +160,13 @@
     "<progress id=\"bar\" max=\"100\" value=\"0\" hidden></progress>" \
     "<p class=\"hint\" id=\"upmsg\" role=\"status\">La carte redémarre ensuite toute seule.</p>"
 
+// L'option choisie porte « selected ». La section reste ouverte : PAGE_SETUP la ferme.
+#define PAGE_THEME(automatic, on, off) \
+    "</section><section><h2>Thème de fête</h2><label>Bonnet, flocons et carillon<select id=\"theme\">" \
+    "<option value=\"auto\"" automatic ">Automatique (1er décembre au 5 janvier)</option>" \
+    "<option value=\"on\"" on ">Toujours</option><option value=\"off\"" off ">Jamais</option></select></label>" \
+    "<p class=\"hint\" id=\"thememsg\" role=\"status\"></p>"
+
 #define PAGE_SCRIPT \
     "</section></div><script>" \
     "const $=i=>document.getElementById(i),code=document.querySelector('input[name=code]');" \
@@ -178,6 +189,8 @@
     "send('/action',{name:on?'voice_on':'voice_off'},$('ctl'),()=>{v.dataset.on=on?'1':'0';" \
     "v.textContent='Hey Nova : '+(on?'activé':'désactivé');" \
     "$('ctl').textContent=on?'Nova écoute « Hey Nova ».':'Micro coupé au repos. Maintiens l\\'écran pour parler.'})};" \
+    "$('theme').onchange=e=>send('/action',{name:'theme_'+e.target.value},$('thememsg')," \
+    "()=>{$('thememsg').textContent='Enregistré.'});" \
     "$('sleep').onclick=()=>send('/action',{name:'sleep'},$('ctl'),()=>{$('ctl').textContent='Nova s\\'endort.'});" \
     "$('chat').onsubmit=e=>{e.preventDefault();const q=$('q'),text=q.value.trim();if(!text)return;" \
     "send('/chat',{text},$('said'),()=>{const li=document.createElement('li');li.textContent=text;" \

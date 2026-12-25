@@ -34,3 +34,6 @@ esp_err_t settings_save_alarms(const void *data, size_t len);
 // Ville du bulletin météo ; chaîne vide si aucune.
 esp_err_t settings_load_city(char *city, size_t city_len);
 esp_err_t settings_save_city(const char *city);
+// Choix du thème de fête (festive_mode_t).
+uint8_t settings_load_theme(uint8_t fallback);
+esp_err_t settings_save_theme(uint8_t mode);

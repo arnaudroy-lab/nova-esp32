@@ -9,7 +9,7 @@ Assistant vocal de bureau (projet Nova Dot) sur la carte Waveshare ESP32-S3-Touc
 - Visage animé, émotions sonores, réactions au toucher et au mouvement
 - Minuteurs, alarmes, rappels parlés et réveil avec bulletin
 - Page web : contrôles, discussion écrite, rappels et réglages
-- Jusqu'à 5 réseaux Wi-Fi et mise à jour sans fil
+- Jusqu'à 5 réseaux Wi-Fi et mise à jour sans fil, avec signalement des nouvelles versions publiées sur GitHub
 
 ## Carte
 
@@ -77,6 +77,10 @@ Gemini peut demander une expression : joie, tristesse, surprise, colère, sommei
 
 L'heure et les phrases échangées ne sont pas affichées. L'heure reste tenue par l'horloge de la carte, puis par le réseau, et Gemini la donne à la demande. Une batterie presque vide est signalée à l'écran.
 
+## Thème de fête
+
+Du 1er décembre au 5 janvier, Nova porte un bonnet sur fond rouge, avec des yeux dorés, des flocons au repos, des étoiles à la place des cœurs, un carillon pour la joie et un ton de fête. Les dix premières minutes de l'année, des feux d'artifice accompagnent « Bonne année ! ». Dans l'onglet Émotions, bloc « Thème de fête » : Automatique, Toujours ou Jamais.
+
 ## Code
 
 | Fichier | Rôle |
@@ -94,6 +98,7 @@ L'heure et les phrases échangées ne sont pas affichées. L'heure reste tenue p
 | `main/update.c` | Mise à jour par Wi-Fi et retour arrière |
 | `main/release.c`, `main/version.c` | Recherche et installation d'une release GitHub |
 | `main/sound.c` | Sons des émotions |
+| `main/festive.c`, `main/theme.c`, `main/art.c` | Dates, choix et dessins du thème de fête |
 | `main/alarms.c`, `main/reminder.c` | Minuteurs et alarmes |
 | `main/web_page.h` | Contenu et apparence de la page web |
 | `main/presence.c` | Veille et réveil |
@@ -155,4 +160,5 @@ cc -Imain test/test_alarms.c main/alarms.c -o /tmp/test_alarms && /tmp/test_alar
 cc -Imain test/test_sound.c main/sound.c -lm -o /tmp/test_sound && /tmp/test_sound
 cc -Imain test/test_wifi_list.c main/wifi_list.c -o /tmp/test_wifi_list && /tmp/test_wifi_list
 cc -Imain test/test_version.c main/version.c -o /tmp/test_version && /tmp/test_version
+cc -Imain test/test_festive.c main/festive.c -o /tmp/test_festive && /tmp/test_festive
 ```

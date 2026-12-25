@@ -1,10 +1,12 @@
 #include "face.h"
+#include "art.h"
 #include "audio.h"
 #include "gestures.h"
 #include "net.h"
 #include "release.h"
 #include "reminder.h"
 #include "sound.h"
+#include "theme.h"
 #include "wake.h"
 #include "voice.h"
 
@@ -31,6 +33,13 @@ static const char *TAG = "face";
 // Palette inversée : fond et visage partagent la même couleur sombre.
 #define FACE_SKIN 0x1C1C1C
 #define FACE_INK 0xF4F1EA
+// Thème de fête : fond rouge sombre, iris et clin d'œil dorés.
+#define FACE_SKIN_FESTIVE 0x3A0A10
+#define WINK_COLOR 0x50A0E0
+#define WINK_COLOR_FESTIVE 0xFFC040
+// Flocons ; les mêmes points servent d'étincelles au Nouvel An.
+#define FLAKES 10
+#define SPARKS 16
 // Œil rond, proche de la photo : iris bleu, grande pupille, deux reflets.
 #define EYE_PX 148
 #define EYE_CENTER_X 82
@@ -97,6 +106,13 @@ static lv_obj_t *s_banner_detail;
 static lv_obj_t *s_note_title;
 static lv_obj_t *s_note_detail;
 static uint8_t s_speech_level;
+static uint32_t s_skin = FACE_SKIN;
+static bool s_festive;
+static lv_obj_t *s_hat;
+static lv_obj_t *s_sparks[SPARKS];
+static lv_obj_t *s_year_label;
+static lv_image_dsc_t s_hat_dsc;
+static lv_image_dsc_t s_star_dsc;
 
 static face_state_t s_state = FACE_IDLE;
 static face_pose_t s_pose;
@@ -235,19 +251,20 @@ static uint8_t clamp_u8(int value)
     return (uint8_t)value;
 }
 
-// L'iris est peint une fois : les fibres radiales coûteraient trop cher à chaque image.
-static bool paint_iris(void)
+static uint16_t skin565(void)
 {
-    const size_t pixels = (size_t)EYE_PX * (size_t)EYE_PX;
-    s_iris = heap_caps_malloc(pixels * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-    if (s_iris == NULL) {
-        ESP_LOGE(TAG, "iris impossible");
-        return false;
-    }
+    return rgb565((uint8_t)(s_skin >> 16), (uint8_t)(s_skin >> 8), (uint8_t)s_skin);
+}
 
+static void fill_iris(void)
+{
+    static const float blue_light[] = { 110.0f, 205.0f, 255.0f };
+    static const float blue_dark[] = { 18.0f, 60.0f, 165.0f };
+    static const float gold[] = { 255.0f, 226.0f, 120.0f };
+    static const float amber[] = { 190.0f, 105.0f, 10.0f };
     const float center = (EYE_PX - 1) * 0.5f;
     const float radius = center - 1.0f;
-    const uint16_t skin = rgb565(0x1C, 0x1C, 0x1C);
+    const uint16_t skin = skin565();
     for (int y = 0; y < EYE_PX; y++) {
         for (int x = 0; x < EYE_PX; x++) {
             const float dx = (float)x - center;
@@ -267,14 +284,30 @@ static bool paint_iris(void)
                 // Dégradé du bleu clair au centre vers le bleu foncé au bord. Au carré, pour que le
                 // clair reste visible autour de la pupille.
                 const float mix = t * t;
-                const int red = clamp_u8((int)((110.0f + (18.0f - 110.0f) * mix) * shade));
-                const int green = clamp_u8((int)((205.0f + (60.0f - 205.0f) * mix) * shade));
-                const int blue = clamp_u8((int)((255.0f + (165.0f - 255.0f) * mix) * shade));
+                const float *from = s_festive ? gold : blue_light;
+                const float *to = s_festive ? amber : blue_dark;
+                const int red = clamp_u8((int)((from[0] + (to[0] - from[0]) * mix) * shade));
+                const int green = clamp_u8((int)((from[1] + (to[1] - from[1]) * mix) * shade));
+                const int blue = clamp_u8((int)((from[2] + (to[2] - from[2]) * mix) * shade));
                 pixel = rgb565((uint8_t)red, (uint8_t)green, (uint8_t)blue);
             }
             s_iris[y * EYE_PX + x] = pixel;
         }
     }
+
+}
+
+// L'iris est peint une fois : les fibres radiales coûteraient trop cher à chaque image.
+static bool paint_iris(void)
+{
+    const size_t pixels = (size_t)EYE_PX * (size_t)EYE_PX;
+    s_iris = heap_caps_malloc(pixels * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (s_iris == NULL) {
+        ESP_LOGE(TAG, "iris impossible");
+        return false;
+    }
+
+    fill_iris();
 
     s_iris_shown = heap_caps_malloc(pixels * sizeof(uint16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (s_iris_shown == NULL) {
@@ -375,8 +408,8 @@ static void compose_spiral(void)
 {
     const float center = (EYE_PX - 1) * 0.5f;
     const float r2 = (center - 1.0f) * (center - 1.0f);
-    const uint16_t skin = rgb565(0x1C, 0x1C, 0x1C);
-    const uint16_t ink = rgb565(0x6E, 0xCD, 0xFF);
+    const uint16_t skin = skin565();
+    const uint16_t ink = s_festive ? rgb565(0xFF, 0xC8, 0x40) : rgb565(0x6E, 0xCD, 0xFF);
     const uint8_t turn = (uint8_t)(s_phase * 18);
     for (int y = 0; y < EYE_PX; y++) {
         const float dy = (float)y - center;
@@ -398,7 +431,7 @@ static lv_obj_t *make_eye(lv_obj_t *parent)
     lv_obj_remove_style_all(eye);
     lv_obj_set_size(eye, EYE_PX, EYE_PX);
     // Le fond reprend la peau : l'iris est déjà peint en cercle, les coins du carré restent invisibles.
-    lv_obj_set_style_bg_color(eye, lv_color_hex(FACE_SKIN), 0);
+    lv_obj_set_style_bg_color(eye, lv_color_hex(s_skin), 0);
     lv_obj_set_style_bg_opa(eye, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(eye, 0, 0);
     // Le découpage rond de LVGL passe par un calque. En bas, ce calque laisse un rectangle
@@ -467,7 +500,7 @@ static void stamp_disc(float cx, float cy, float radius, uint16_t color)
 // Trois images : rond, ovale, puis un arc plus haut au milieu. Le masque garde l'iris sous cette forme.
 static void mask_blink(int16_t lid, float center, float radius)
 {
-    const uint16_t skin = rgb565(0x1C, 0x1C, 0x1C);
+    const uint16_t skin = skin565();
     const float r2 = radius * radius;
     float open = radius;
     float toward_arc = 0.0f;
@@ -573,12 +606,12 @@ static void compose_eye(const face_pose_t *pose, int16_t cheek_pct)
 
     // À fond, plus aucune ligne : l'œil est fermé, de la couleur du visage.
     if (lid >= 98 && cheek_pct >= 98) {
-        const uint16_t skin = rgb565(0x1C, 0x1C, 0x1C);
+        const uint16_t skin = skin565();
         for (int i = 0; i < EYE_PX * EYE_PX; i++) {
             s_iris_shown[i] = skin;
         }
     } else if (lid > 0 || cheek_pct > 0) {
-        const uint16_t skin = rgb565(0x1C, 0x1C, 0x1C);
+        const uint16_t skin = skin565();
         const float open_top = radius * (float)(100 - lid) / 100.0f;
         const float open_bottom = radius * (float)(100 - cheek_pct) / 100.0f;
         const float r2 = radius * radius;
@@ -706,6 +739,119 @@ static void start_demo_chain(face_state_t state, int64_t now)
         s_demo_until_us = now + 1600000;
     } else {
         s_demo_until_us = 0;
+    }
+}
+
+static bool make_art(lv_image_dsc_t *dsc, int width, int height)
+{
+    const size_t bytes = (size_t)width * height * 4;
+    uint8_t *data = heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (data == NULL) {
+        return false;
+    }
+    memset(dsc, 0, sizeof(*dsc));
+    dsc->header.magic = LV_IMAGE_HEADER_MAGIC;
+    dsc->header.cf = LV_COLOR_FORMAT_ARGB8888;
+    dsc->header.w = width;
+    dsc->header.h = height;
+    dsc->header.stride = width * 4;
+    dsc->data_size = (uint32_t)bytes;
+    dsc->data = data;
+    return true;
+}
+
+// Bascule tout le visage d'un thème à l'autre.
+static void apply_theme(bool festive)
+{
+    s_festive = festive;
+    s_skin = festive ? FACE_SKIN_FESTIVE : FACE_SKIN;
+    fill_iris();
+    lv_obj_t *const painted[] = { lv_screen_active(), s_face, s_eye_l, s_eye_r, s_note_title, s_note_detail };
+    for (size_t i = 0; i < sizeof(painted) / sizeof(painted[0]); i++) {
+        lv_obj_set_style_bg_color(painted[i], lv_color_hex(s_skin), 0);
+    }
+    lv_obj_set_style_arc_color(s_mouth_arc, lv_color_hex(s_skin), LV_PART_MAIN);
+    lv_obj_set_style_arc_color(s_wink_arc, lv_color_hex(festive ? WINK_COLOR_FESTIVE : WINK_COLOR),
+                               LV_PART_INDICATOR);
+    // Force le prochain dessin des yeux.
+    s_eye_lid = -1;
+}
+
+static void place_spark(int i, int x, int y, int size, uint32_t color)
+{
+    lv_obj_set_size(s_sparks[i], size, size);
+    lv_obj_set_style_bg_color(s_sparks[i], lv_color_hex(color), 0);
+    lv_obj_align(s_sparks[i], LV_ALIGN_CENTER, x, y);
+    lv_obj_set_hidden(s_sparks[i], false);
+}
+
+// Bonnet, flocons au repos et feux d'artifice du Nouvel An.
+static void update_festive(int64_t now)
+{
+    static int64_t checked_us;
+    static bool new_year;
+    static bool shown;
+    // La date ne change pas trente fois par seconde.
+    if (now - checked_us >= 1000000) {
+        checked_us = now;
+        const bool festive = theme_active();
+        if (festive != s_festive) {
+            apply_theme(festive);
+        }
+        const bool party = theme_new_year();
+        if (party && !new_year) {
+            face_note_activity();
+            sound_play(FACE_HAPPY);
+        }
+        new_year = party;
+    }
+
+    // Le volume et les rappels s'écrivent en haut : le bonnet leur laisse la place.
+    lv_obj_set_hidden(s_hat, !s_festive || s_volume_until_us != 0 || !lv_obj_is_hidden(s_note_title));
+
+    const bool calm = s_state == FACE_IDLE || s_state == FACE_HAPPY || s_state == FACE_SLEEPY;
+    const bool fireworks = new_year && calm;
+    const bool snow = s_festive && !fireworks && s_state == FACE_IDLE;
+    lv_obj_set_hidden(s_year_label, !fireworks);
+    if (!fireworks && !snow) {
+        if (shown) {
+            for (int i = 0; i < SPARKS; i++) {
+                lv_obj_set_hidden(s_sparks[i], true);
+            }
+            shown = false;
+        }
+        return;
+    }
+    shown = true;
+
+    if (fireworks) {
+        // L'écran reste allumé pendant le spectacle.
+        face_note_activity();
+        static const int16_t cx[] = { -90, 100, -20 };
+        static const int16_t cy[] = { -80, -30, 90 };
+        static const uint32_t colors[] = { 0xFFD24A, 0x6ECDFF, 0x7CFF8A, 0xFF6A9A };
+        const int ms = (int)(now / 1000);
+        const int burst = ms / 1100;
+        const int age = ms % 1100;
+        for (int i = 0; i < SPARKS; i++) {
+            const int angle = i * 360 / SPARKS;
+            const int radius = 12 + age * 90 / 1100;
+            const int x = cx[burst % 3] + lv_trigo_cos((int16_t)angle) * radius / 32767;
+            // Les étincelles retombent en s'éteignant.
+            const int y = cy[burst % 3] + lv_trigo_sin((int16_t)angle) * radius / 32767 + age * age / 40000;
+            place_spark(i, x, y, age < 700 ? 9 : 5, colors[burst % 4]);
+        }
+        return;
+    }
+    for (int i = 0; i < SPARKS; i++) {
+        if (i >= FLAKES) {
+            lv_obj_set_hidden(s_sparks[i], true);
+            continue;
+        }
+        // Chaque flocon a sa vitesse et sa colonne ; la position se déduit de l'heure.
+        const int fall = (int)((now / (38000 + i * 3500) + i * 97) % 440);
+        const int x = -165 + i * 37 + wave(s_phase + i * 23, 90, 12);
+        place_spark(i, x, fall - 220, 5 + i % 3 * 2, 0xF4F1EA);
     }
 }
 
@@ -1012,7 +1158,7 @@ static void update_particles(int64_t now)
         int x;
         int y;
         if (love) {
-            lv_image_set_src(s_particles[i], &s_heart_dsc);
+            lv_image_set_src(s_particles[i], s_festive ? &s_star_dsc : &s_heart_dsc);
             x = heart_x[i] + wave(s_phase + i * 9, 30, 10);
             y = 70 - 210 * step / period;
         } else if (inverted) {
@@ -1076,6 +1222,7 @@ static void face_tick(lv_timer_t *timer)
     }
     update_life(now);
     update_particles(now);
+    update_festive(now);
 
     face_pose_t wanted = s_target;
     act_emotion(&wanted, now);
@@ -1306,7 +1453,7 @@ void face_set_clock(const char *hhmm)
 void face_create(void)
 {
     lv_obj_t *screen = lv_screen_active();
-    lv_obj_set_style_bg_color(screen, lv_color_hex(FACE_SKIN), 0);
+    lv_obj_set_style_bg_color(screen, lv_color_hex(s_skin), 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
     lv_obj_set_scrollable(screen, false);
     lv_obj_set_clickable(screen, true);
@@ -1316,7 +1463,7 @@ void face_create(void)
     lv_obj_remove_style_all(s_face);
     lv_obj_set_size(s_face, FACE_SIZE, FACE_SIZE);
     lv_obj_center(s_face);
-    lv_obj_set_style_bg_color(s_face, lv_color_hex(FACE_SKIN), 0);
+    lv_obj_set_style_bg_color(s_face, lv_color_hex(s_skin), 0);
     lv_obj_set_style_bg_opa(s_face, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(s_face, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_transform_pivot_x(s_face, FACE_SIZE / 2, 0);
@@ -1341,7 +1488,7 @@ void face_create(void)
     lv_obj_set_size(s_wink_arc, 130, 130);
     lv_obj_set_style_arc_width(s_wink_arc, 22, LV_PART_INDICATOR);
     lv_obj_set_style_arc_opa(s_wink_arc, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(s_wink_arc, lv_color_hex(0x50A0E0), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(s_wink_arc, lv_color_hex(WINK_COLOR), LV_PART_INDICATOR);
     lv_obj_set_style_arc_rounded(s_wink_arc, true, LV_PART_INDICATOR);
     lv_arc_set_bg_angles(s_wink_arc, 0, 0);
     lv_arc_set_angles(s_wink_arc, 200, 340);
@@ -1373,7 +1520,7 @@ void face_create(void)
     // Bandeau épais : un trait fin disparaissait sous les grands yeux.
     lv_obj_set_style_arc_width(s_mouth_arc, 18, LV_PART_MAIN);
     lv_obj_set_style_arc_width(s_mouth_arc, 18, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(s_mouth_arc, lv_color_hex(FACE_SKIN), LV_PART_MAIN);
+    lv_obj_set_style_arc_color(s_mouth_arc, lv_color_hex(s_skin), LV_PART_MAIN);
     lv_obj_set_style_arc_color(s_mouth_arc, lv_color_hex(FACE_INK), LV_PART_INDICATOR);
     lv_obj_set_style_arc_rounded(s_mouth_arc, true, LV_PART_INDICATOR);
     lv_arc_set_bg_angles(s_mouth_arc, 0, 0);
@@ -1416,7 +1563,7 @@ void face_create(void)
         lv_obj_set_style_text_font(notes[i], &font_fr_16, 0);
         lv_obj_set_style_text_color(notes[i], lv_color_hex(FACE_INK), 0);
         lv_obj_set_style_text_align(notes[i], LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_set_style_bg_color(notes[i], lv_color_hex(FACE_SKIN), 0);
+        lv_obj_set_style_bg_color(notes[i], lv_color_hex(s_skin), 0);
         lv_obj_set_style_bg_opa(notes[i], LV_OPA_COVER, 0);
         lv_obj_set_clickable(notes[i], false);
         lv_obj_set_hidden(notes[i], true);
@@ -1457,6 +1604,33 @@ void face_create(void)
     lv_obj_set_style_text_align(s_ip_label, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s_ip_label, LV_ALIGN_TOP_MID, 0, 60);
     lv_obj_set_hidden(s_ip_label, true);
+
+    // Thème de fête : créé une fois, masqué hors période.
+    if (!make_art(&s_hat_dsc, ART_HAT_W, ART_HAT_H) || !make_art(&s_star_dsc, SPRITE_PX, SPRITE_PX)) {
+        ESP_LOGE(TAG, "thème de fête impossible");
+        return;
+    }
+    art_paint_hat((uint8_t *)s_hat_dsc.data);
+    art_paint_star((uint8_t *)s_star_dsc.data, SPRITE_PX);
+    for (int i = 0; i < SPARKS; i++) {
+        s_sparks[i] = lv_obj_create(s_face);
+        lv_obj_remove_style_all(s_sparks[i]);
+        lv_obj_set_style_bg_opa(s_sparks[i], LV_OPA_COVER, 0);
+        lv_obj_set_style_radius(s_sparks[i], LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_clickable(s_sparks[i], false);
+        lv_obj_set_hidden(s_sparks[i], true);
+    }
+    s_hat = lv_image_create(s_face);
+    lv_image_set_src(s_hat, &s_hat_dsc);
+    lv_obj_align(s_hat, LV_ALIGN_TOP_MID, 0, 4);
+    lv_obj_set_clickable(s_hat, false);
+    lv_obj_set_hidden(s_hat, true);
+    s_year_label = lv_label_create(s_face);
+    lv_obj_set_style_text_font(s_year_label, &font_fr_16, 0);
+    lv_obj_set_style_text_color(s_year_label, lv_color_hex(WINK_COLOR_FESTIVE), 0);
+    lv_label_set_text(s_year_label, "Bonne année !");
+    lv_obj_align(s_year_label, LV_ALIGN_CENTER, 0, 150);
+    lv_obj_set_hidden(s_year_label, true);
 
     // Tout en haut, au-dessus de la zone des rappels.
     s_update_dot = lv_obj_create(screen);

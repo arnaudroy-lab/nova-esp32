@@ -36,6 +36,13 @@ static const note_t k_wink[] = { { 1200, 1200, 60 }, { 0, 0, 40 }, { 1800, 1800,
 static const note_t k_ring[] = { { 1047, 1047, 140 }, { 0, 0, 70 }, { 1047, 1047, 140 }, { 0, 0, 70 },
                                  { 1319, 1319, 300 }, { 0 } };
 
+// Les premières notes de « Vive le vent ».
+static const note_t k_jingle[] = { { 659, 659, 100 }, { 0, 0, 30 }, { 659, 659, 100 }, { 0, 0, 30 }, { 659, 659, 180 },
+                                   { 0, 0, 50 },      { 659, 659, 100 }, { 0, 0, 30 }, { 659, 659, 100 }, { 0, 0, 30 },
+                                   { 659, 659, 180 }, { 0, 0, 50 },      { 659, 659, 100 }, { 0, 0, 20 }, { 784, 784, 100 },
+                                   { 0, 0, 20 },      { 523, 523, 100 }, { 0, 0, 20 }, { 587, 587, 100 }, { 0, 0, 20 },
+                                   { 659, 659, 250 }, { 0 } };
+
 static const note_t *const k_sounds[] = {
     [FACE_HAPPY] = k_happy,     [FACE_SAD] = k_sad,       [FACE_SURPRISED] = k_surprised,
     [FACE_ANGRY] = k_angry,     [FACE_SLEEPY] = k_sleepy, [FACE_CONFUSED] = k_confused,
@@ -50,11 +57,17 @@ static volatile bool s_stop;
 static int s_position;
 static int s_tail;
 static float s_phase;
+static volatile bool s_festive;
+
+void sound_set_festive(bool festive)
+{
+    s_festive = festive;
+}
 
 void sound_play(face_state_t state)
 {
     if ((size_t)state < sizeof(k_sounds) / sizeof(k_sounds[0]) && k_sounds[state] != NULL) {
-        s_request = k_sounds[state];
+        s_request = s_festive && state == FACE_HAPPY ? k_jingle : k_sounds[state];
     }
 }
 
