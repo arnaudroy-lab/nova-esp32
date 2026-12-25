@@ -15,6 +15,8 @@ Assistant vocal de bureau (projet Nova Dot) sur la carte Waveshare ESP32-S3-Touc
 
 ESP32-S3R8 (deux cœurs à 240 MHz), 512 Ko de SRAM, 8 Mo de PSRAM, 16 Mo de flash, Wi-Fi 2,4 GHz. La SRAM interne est la ressource la plus rare : les gros tampons sont placés en PSRAM.
 
+Carte utilisée : [Waveshare ESP32-S3-Touch-LCD-1.46 sur Amazon](https://www.amazon.fr/dp/B0DRJBVQ3X).
+
 ## Réglage
 
 Au premier démarrage, ou si le réseau enregistré ne répond pas, le visage passe en réglage :
