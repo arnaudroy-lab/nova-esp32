@@ -90,6 +90,7 @@ L'heure et les phrases échangées ne sont pas affichées. L'heure reste tenue p
 | `main/settings.c` | Réglages enregistrés en flash |
 | `main/wifi_list.c` | Liste des réseaux connus |
 | `main/update.c` | Mise à jour par Wi-Fi et retour arrière |
+| `main/release.c`, `main/version.c` | Recherche et installation d'une release GitHub |
 | `main/sound.c` | Sons des émotions |
 | `main/alarms.c`, `main/reminder.c` | Minuteurs et alarmes |
 | `main/web_page.h` | Contenu et apparence de la page web |
@@ -127,6 +128,21 @@ Le câble reste utilisable : `idf.py -p PORT flash` écrit tout et repart sur la
 
 Le fichier n'est pas signé : qui connaît le mot de passe de la page peut installer un autre programme. La page est en HTTP, donc à réserver à un réseau de confiance.
 
+## Mise à jour depuis GitHub
+
+Une minute après le démarrage, puis une fois par jour, la carte interroge la dernière release de ce dépôt. Si elle est plus récente, l'onglet Réglages affiche un point, les notes de version et le bouton « Installer ». Rien ne s'installe sans ce bouton. Le bouton « Rechercher une mise à jour » évite d'attendre. Le retour arrière décrit plus haut s'applique aussi.
+
+Publier une version :
+
+1. Augmenter `PROJECT_VER` dans `CMakeLists.txt` (ex. `1.2.0`), puis `idf.py build`.
+2. Créer une release avec le tag `v1.2.0` et y joindre `build/nova_dot.bin`, sans le renommer. Les brouillons et pré-versions sont ignorés.
+
+```bash
+gh release create v1.2.0 build/nova_dot.bin --title "Nova 1.2.0" --notes "Ce qui change"
+```
+
+La clé Gemini et le Wi-Fi sont saisis depuis la page et restent sur la carte : ils ne font pas partie du fichier publié. Le firmware n'est pas signé : le compte GitHub qui publie les releases doit être protégé par la double authentification. Dans un dépôt copié, changer `REPO` dans `main/release.c`.
+
 ## Tests
 
 La logique indépendante de la carte se teste sur le Mac :
@@ -136,4 +152,5 @@ cc -Imain test/test_gestures.c main/gestures.c -o /tmp/test_gestures && /tmp/tes
 cc -Imain test/test_alarms.c main/alarms.c -o /tmp/test_alarms && /tmp/test_alarms
 cc -Imain test/test_sound.c main/sound.c -lm -o /tmp/test_sound && /tmp/test_sound
 cc -Imain test/test_wifi_list.c main/wifi_list.c -o /tmp/test_wifi_list && /tmp/test_wifi_list
+cc -Imain test/test_version.c main/version.c -o /tmp/test_version && /tmp/test_version
 ```

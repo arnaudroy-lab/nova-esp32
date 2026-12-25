@@ -5,6 +5,7 @@
 #include "face.h"
 #include "net.h"
 #include "presence.h"
+#include "release.h"
 #include "reminder.h"
 #include "settings.h"
 #include "update.h"
@@ -200,6 +201,7 @@ void app_main(void)
     }
     ESP_ERROR_CHECK(presence_start());
     ESP_ERROR_CHECK(reminder_start());
+    release_start();
     if (lvgl_port_lock(100)) {
         face_set_talk_handler(voice_set_talking);
         lvgl_port_unlock();

@@ -54,6 +54,9 @@
     ".tab{display:none}.tab.on{display:block}" \
     "progress{width:100%;margin-top:12px}" \
     "#off{margin:0 0 12px;padding:10px;text-align:center;border-radius:12px;background:#3a2433;border:1px solid #6b3446}" \
+    "#notes{margin:0 0 10px;max-height:160px;overflow-y:auto;white-space:pre-wrap;overflow-wrap:anywhere;" \
+    "font-size:14px;color:#b9c9e6}#getnew{margin-bottom:10px}#chk{margin-bottom:18px;color:#eaf2ff;background:#13264a;" \
+    "border:1px solid #2a426b}nav button.new span::after{content:'●';font-size:10px;color:#ffd166;vertical-align:top}" \
     ".ghost{color:#ff9b9b;background:transparent;border:1px solid #6b3446}" \
     ".hint{margin:10px 0 0;min-height:1.45em;font-size:14px;color:#9db0d0;text-align:center}" \
     "</style></head><body><main><header><div class=\"face\"><i></i><i></i></div><h1>Nova</h1>"
@@ -145,7 +148,10 @@
     "</form></section><section><h2>Mise à jour</h2><p class=\"hint\" style=\"margin:0 0 12px\">Version installée : "
 
 #define PAGE_UPDATE_FILE \
-    "</p><form id=\"update\"><label>Fichier nova_dot.bin<input type=\"file\" name=\"bin\" accept=\".bin\" required></label>" \
+    "</p><p class=\"hint\" id=\"newmsg\" role=\"status\" style=\"margin:0 0 10px\"></p><div id=\"notes\" hidden></div>" \
+    "<button type=\"button\" id=\"getnew\" hidden></button>" \
+    "<button type=\"button\" id=\"chk\">Rechercher une mise à jour</button>" \
+    "<form id=\"update\"><label>Fichier nova_dot.bin<input type=\"file\" name=\"bin\" accept=\".bin\" required></label>" \
     "<button type=\"submit\">Installer</button></form>" \
     "<progress id=\"bar\" max=\"100\" value=\"0\" hidden></progress>" \
     "<p class=\"hint\" id=\"upmsg\" role=\"status\">La carte redémarre ensuite toute seule.</p>"
@@ -220,6 +226,20 @@
     "end('Installée. Redémarrage, la page se recharge dans 30 s.');setTimeout(()=>location.reload(),30000)};" \
     "x.onerror=()=>end('Envoi interrompu. Vérifie la version après rechargement.');" \
     "x.open('POST','/update');x.setRequestHeader('X-Nova-Code',encodeURIComponent(code?code.value:''));x.send(f)};" \
+    /* Les notes viennent de GitHub : toujours en texte, jamais en HTML. */ \
+    "let relTimer;function release(d){clearTimeout(relTimer);const busy=d.etat!='repos',n=$('notes'),g=$('getnew');" \
+    "$('newmsg').textContent=d.etat=='recherche'?'Recherche en cours…'" \
+    ":d.etat=='installation'?'Téléchargement : '+d.progres+' %. Ne débranche pas la carte.'" \
+    ":d.etat=='redemarrage'?'Installée. Redémarrage, la page se recharge dans 30 s.'" \
+    ":d.erreur?d.erreur:d.nouvelle?'Mise à jour disponible : '+d.nouvelle:d.verifie?'Nova est à jour.':'';" \
+    "n.hidden=!d.nouvelle||!d.notes;n.textContent=d.notes;g.hidden=!d.nouvelle||busy;" \
+    "g.textContent='Installer la version '+d.nouvelle;$('chk').disabled=busy;" \
+    "nav.querySelector('[data-t=setup]').classList.toggle('new',!!d.nouvelle);" \
+    "if(d.etat=='redemarrage'){setTimeout(()=>location.reload(),30000);return}" \
+    "relTimer=setTimeout(()=>rel({op:'status'}),busy?1500:60000)}" \
+    "const rel=data=>send('/release',data,$('newmsg'),async r=>release(await r.json()));" \
+    "$('getnew').onclick=()=>{if(confirm($('getnew').textContent+' ?'))rel({op:'install'})};" \
+    "$('chk').onclick=()=>rel({op:'check'});rel({op:'status'});" \
     "const poll=()=>{if(!document.hidden&&!sending)rem({op:'list'})};" \
     /* Au retour sur l'onglet, on vérifie tout de suite au lieu d'attendre le prochain tour. */ \
     "document.addEventListener('visibilitychange',poll);rem({op:'list'});setInterval(poll,2000);" \

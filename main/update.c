@@ -1,5 +1,6 @@
 #include "update.h"
 
+#include <stdatomic.h>
 #include <string.h>
 
 #include "board.h"
@@ -66,8 +67,9 @@ static void banner(const char *title, const char *detail)
     }
 }
 
-static int receive(httpd_req_t *req, char *out, size_t len)
+static int receive(void *ctx, char *out, size_t len)
 {
+    httpd_req_t *req = ctx;
     // Un Wi-Fi qui hésite ne doit pas annuler l'envoi au premier silence.
     for (int attempt = 0; attempt < 4; attempt++) {
         const int n = httpd_req_recv(req, out, len);
@@ -78,32 +80,35 @@ static int receive(httpd_req_t *req, char *out, size_t len)
     return HTTPD_SOCK_ERR_TIMEOUT;
 }
 
-// Le refus ferme la connexion : le reste du fichier n'est pas lu.
-static esp_err_t refuse(httpd_req_t *req, const char *status, const char *reason)
+static atomic_flag s_busy = ATOMIC_FLAG_INIT;
+
+bool update_claim(void)
 {
-    httpd_resp_set_status(req, status);
-    httpd_resp_set_type(req, "text/plain; charset=utf-8");
-    httpd_resp_sendstr(req, reason);
-    return ESP_FAIL;
+    return !atomic_flag_test_and_set(&s_busy);
 }
 
-esp_err_t update_receive(httpd_req_t *req)
+void update_unclaim(void)
+{
+    atomic_flag_clear(&s_busy);
+}
+
+update_result_t update_apply(update_read_t read, void *ctx, int total, const char *version, volatile int *progress)
 {
     const esp_partition_t *target = esp_ota_get_next_update_partition(NULL);
-    if (target == NULL || req->content_len <= (int)HEADER_SIZE || req->content_len > (int)target->size) {
-        return refuse(req, "400 Bad Request", "Taille de fichier refusée.");
+    if (target == NULL || total <= (int)HEADER_SIZE || total > (int)target->size) {
+        return UPDATE_BAD_SIZE;
     }
     char *chunk = heap_caps_malloc(CHUNK_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (chunk == NULL) {
-        return refuse(req, "500 Internal Server Error", "Mémoire insuffisante.");
+        return UPDATE_NO_MEMORY;
     }
 
     size_t filled = 0;
     while (filled < HEADER_SIZE) {
-        const int n = receive(req, chunk + filled, CHUNK_SIZE - filled);
+        const int n = read(ctx, chunk + filled, CHUNK_SIZE - filled);
         if (n <= 0) {
             free(chunk);
-            return ESP_FAIL;
+            return UPDATE_FAILED;
         }
         filled += n;
     }
@@ -113,7 +118,12 @@ esp_err_t update_receive(httpd_req_t *req)
     if ((uint8_t)chunk[0] != ESP_IMAGE_HEADER_MAGIC || desc.magic_word != ESP_APP_DESC_MAGIC_WORD ||
         strncmp(desc.project_name, esp_app_get_description()->project_name, sizeof(desc.project_name)) != 0) {
         free(chunk);
-        return refuse(req, "400 Bad Request", "Ce n'est pas le fichier nova_dot.bin de Nova.");
+        return UPDATE_NOT_NOVA;
+    }
+    // Un fichier qui n'annonce pas la version de sa release serait reproposé sans fin.
+    if (version != NULL && strncmp(desc.version, version, sizeof(desc.version)) != 0) {
+        free(chunk);
+        return UPDATE_WRONG_VERSION;
     }
 
     esp_ota_handle_t ota;
@@ -121,20 +131,23 @@ esp_err_t update_receive(httpd_req_t *req)
     if (err != ESP_OK) {
         free(chunk);
         ESP_LOGE(TAG, "début impossible : %s", esp_err_to_name(err));
-        return refuse(req, "409 Conflict", "Mise à jour impossible pour l'instant, réessaie dans une minute.");
+        return UPDATE_BUSY;
     }
     banner("Mise à jour", "Ne pas débrancher");
 
-    int remaining = req->content_len - (int)filled;
+    int remaining = total - (int)filled;
     err = esp_ota_write(ota, chunk, filled);
     while (err == ESP_OK && remaining > 0) {
-        const int n = receive(req, chunk, remaining < CHUNK_SIZE ? remaining : CHUNK_SIZE);
+        const int n = read(ctx, chunk, remaining < CHUNK_SIZE ? remaining : CHUNK_SIZE);
         if (n <= 0) {
             err = ESP_FAIL;
             break;
         }
         err = esp_ota_write(ota, chunk, n);
         remaining -= n;
+        if (progress != NULL) {
+            *progress = (int)(100LL * (total - remaining) / total);
+        }
     }
     free(chunk);
 
@@ -150,6 +163,41 @@ esp_err_t update_receive(httpd_req_t *req)
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "mise à jour refusée : %s", esp_err_to_name(err));
         banner(NULL, NULL);
+        return UPDATE_FAILED;
+    }
+    return UPDATE_OK;
+}
+
+// Le refus ferme la connexion : le reste du fichier n'est pas lu.
+static esp_err_t refuse(httpd_req_t *req, const char *status, const char *reason)
+{
+    httpd_resp_set_status(req, status);
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    httpd_resp_sendstr(req, reason);
+    return ESP_FAIL;
+}
+
+esp_err_t update_receive(httpd_req_t *req)
+{
+    if (!update_claim()) {
+        return refuse(req, "409 Conflict", "Une mise à jour est déjà en cours.");
+    }
+    const update_result_t result = update_apply(receive, req, (int)req->content_len, NULL, NULL);
+    if (result != UPDATE_OK) {
+        update_unclaim();
+    }
+    switch (result) {
+    case UPDATE_OK:
+        break;
+    case UPDATE_BAD_SIZE:
+        return refuse(req, "400 Bad Request", "Taille de fichier refusée.");
+    case UPDATE_NO_MEMORY:
+        return refuse(req, "500 Internal Server Error", "Mémoire insuffisante.");
+    case UPDATE_NOT_NOVA:
+        return refuse(req, "400 Bad Request", "Ce n'est pas le fichier nova_dot.bin de Nova.");
+    case UPDATE_BUSY:
+        return refuse(req, "409 Conflict", "Mise à jour impossible pour l'instant, réessaie dans une minute.");
+    default:
         return refuse(req, "400 Bad Request", "Envoi interrompu ou fichier abîmé. Rien n'a changé.");
     }
 

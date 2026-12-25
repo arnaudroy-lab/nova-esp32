@@ -21,6 +21,7 @@
 #include "freertos/task.h"
 #include "lwip/sockets.h"
 #include "presence.h"
+#include "release.h"
 #include "reminder.h"
 #include <sys/time.h>
 #include "settings.h"
@@ -562,6 +563,29 @@ static esp_err_t networks_post(httpd_req_t *req)
     return err;
 }
 
+// Recherche et installation d'une release GitHub. L'adresse du fichier n'est jamais fournie par la page.
+static esp_err_t release_post(httpd_req_t *req)
+{
+    char body[192];
+    if (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body)) {
+        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "code");
+    }
+    char op[8];
+    form_value(body, "op", op, sizeof(op));
+    if ((strcmp(op, "check") == 0 && !release_check()) || (strcmp(op, "install") == 0 && !release_install())) {
+        httpd_resp_set_status(req, "409 Conflict");
+        return httpd_resp_sendstr(req, "occupée");
+    }
+    char *json = release_json();
+    if (json == NULL) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "mémoire");
+    }
+    httpd_resp_set_type(req, "application/json");
+    const esp_err_t err = httpd_resp_sendstr(req, json);
+    free(json);
+    return err;
+}
+
 // Le code arrive dans un en-tête, le corps étant le fichier. L'en-tête est exigé même sans code :
 // un autre site ne peut pas l'ajouter à une requête vers la carte.
 static esp_err_t update_post(httpd_req_t *req)
@@ -675,6 +699,8 @@ static void start_httpd(void)
     httpd_register_uri_handler(s_httpd, &networks);
     const httpd_uri_t update = { .uri = "/update", .method = HTTP_POST, .handler = update_post };
     httpd_register_uri_handler(s_httpd, &update);
+    const httpd_uri_t release = { .uri = "/release", .method = HTTP_POST, .handler = release_post };
+    httpd_register_uri_handler(s_httpd, &release);
     httpd_register_uri_handler(s_httpd, &save);
     httpd_register_uri_handler(s_httpd, &forget);
 }

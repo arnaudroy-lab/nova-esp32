@@ -14,6 +14,8 @@ idf_component_register(
         "alarms.c"
         "wifi_list.c"
         "update.c"
+        "release.c"
+        "version.c"
         "reminder.c"
         "wake.c"
         "imu.c"
