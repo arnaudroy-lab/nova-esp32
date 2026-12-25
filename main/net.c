@@ -830,7 +830,13 @@ static bool connect_sta(const char *ssid, const char *pass, bool announce)
     s_retries = 0;
     s_connecting = true;
     xEventGroupClearBits(s_events, CONNECTED_BIT | FAIL_BIT);
-    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &sta));
+    // Pendant un redémarrage le Wi-Fi s'arrête : la reconnexion doit renoncer, pas planter la carte.
+    const esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &sta);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "connexion impossible : %s", esp_err_to_name(err));
+        s_connecting = false;
+        return false;
+    }
     esp_wifi_connect();
 
     // Une reconnexion courte ne doit pas figer le visage en réflexion.
