@@ -2,6 +2,7 @@
 #include "audio.h"
 #include "gestures.h"
 #include "net.h"
+#include "release.h"
 #include "reminder.h"
 #include "sound.h"
 #include "wake.h"
@@ -123,6 +124,8 @@ static int16_t s_look_y;
 static int64_t s_last_activity_us;
 static lv_obj_t *s_volume_arc;
 static lv_obj_t *s_volume_label;
+// Pastille « nouvelle version disponible ».
+static lv_obj_t *s_update_dot;
 static lv_obj_t *s_ip_label;
 static bool s_setup_info;
 static int64_t s_volume_until_us;
@@ -914,8 +917,11 @@ static void show_volume(int volume)
     char ip[16];
     const bool has_ip = net_get_ip(ip, sizeof(ip));
     const char *code = net_get_code();
-    lv_label_set_text_fmt(s_ip_label, "%s%s%s%s%s", has_ip ? "IP " : "", has_ip ? ip : "Hors ligne",
-                          code ? "\nCode " : "", code ? code : "", wake_enabled() ? "" : "\nHey Nova coupé");
+    char version[32];
+    const bool update = release_available(version, sizeof(version));
+    lv_label_set_text_fmt(s_ip_label, "%s%s%s%s%s%s%s", has_ip ? "IP " : "", has_ip ? ip : "Hors ligne",
+                          code ? "\nCode " : "", code ? code : "", wake_enabled() ? "" : "\nHey Nova coupé",
+                          update ? "\nMise à jour " : "", update ? version : "");
     lv_obj_set_hidden(s_ip_label, false);
     // Assez long pour recopier l'adresse et le code.
     s_volume_until_us = esp_timer_get_time() + 5000000;
@@ -1058,6 +1064,12 @@ static void face_tick(lv_timer_t *timer)
         lv_obj_set_hidden(s_volume_label, true);
         lv_obj_set_hidden(s_ip_label, true);
     }
+
+    // Au repos seulement : pendant une conversation ou un réglage, elle distrairait.
+    char version[32];
+    const bool dot = (s_state == FACE_IDLE || s_state == FACE_SLEEPY) && s_volume_until_us == 0 &&
+                     release_available(version, sizeof(version));
+    lv_obj_set_hidden(s_update_dot, !dot);
 
     if (s_react_until_us != 0 && now >= s_react_until_us) {
         face_set_state(FACE_IDLE);
@@ -1445,6 +1457,17 @@ void face_create(void)
     lv_obj_set_style_text_align(s_ip_label, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(s_ip_label, LV_ALIGN_TOP_MID, 0, 60);
     lv_obj_set_hidden(s_ip_label, true);
+
+    // Tout en haut, au-dessus de la zone des rappels.
+    s_update_dot = lv_obj_create(screen);
+    lv_obj_remove_style_all(s_update_dot);
+    lv_obj_set_size(s_update_dot, 14, 14);
+    lv_obj_set_style_radius(s_update_dot, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(s_update_dot, lv_color_hex(0xFFD166), 0);
+    lv_obj_set_style_bg_opa(s_update_dot, LV_OPA_COVER, 0);
+    lv_obj_align(s_update_dot, LV_ALIGN_TOP_MID, 0, 12);
+    lv_obj_set_clickable(s_update_dot, false);
+    lv_obj_set_hidden(s_update_dot, true);
 
     s_pose = pose_for_state(FACE_IDLE);
     s_target = s_pose;

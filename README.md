@@ -130,7 +130,7 @@ Le fichier n'est pas signé : qui connaît le mot de passe de la page peut insta
 
 ## Mise à jour depuis GitHub
 
-Une minute après le démarrage, puis une fois par jour, la carte interroge la dernière release de ce dépôt. Si elle est plus récente, l'onglet Réglages affiche un point, les notes de version et le bouton « Installer ». Rien ne s'installe sans ce bouton. Le bouton « Rechercher une mise à jour » évite d'attendre. Le retour arrière décrit plus haut s'applique aussi.
+Une minute après le démarrage, puis une fois par jour, la carte interroge la dernière release de ce dépôt. Si elle est plus récente, l'écran montre une petite pastille jaune au repos et le numéro sous le volume ; l'onglet Réglages affiche un point, les notes de version et le bouton « Installer ». Rien ne s'installe sans ce bouton. Le bouton « Rechercher une mise à jour » évite d'attendre. Le retour arrière décrit plus haut s'applique aussi.
 
 Publier une version :
 

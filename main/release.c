@@ -300,6 +300,19 @@ bool release_install(void)
     return true;
 }
 
+bool release_available(char *version, size_t len)
+{
+    // L'écran existe avant ce module : sans verrou, il n'y a encore rien à signaler.
+    if (s_lock == NULL) {
+        return false;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    const bool found = s_version[0] != '\0';
+    strlcpy(version, s_version, len);
+    xSemaphoreGive(s_lock);
+    return found;
+}
+
 char *release_json(void)
 {
     if (s_lock == NULL) {
