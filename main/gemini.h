@@ -6,18 +6,22 @@
 #include "esp_err.h"
 #include "face.h"
 
-// Tous ces rappels viennent de la tâche WebSocket, dont la pile est en PSRAM : pas de NVS dedans.
+// Ces rappels viennent surtout de la tâche WebSocket, dont la pile est en PSRAM : pas de NVS dedans.
 typedef struct {
     void (*audio)(uint32_t generation, const int16_t *samples, int count);
     void (*turn_complete)(void);
     void (*mood)(face_state_t mood);
     void (*failed)(void);
+    // Une demande à Hermes commence ou se termine : l'écran le montre.
+    void (*assistant)(bool busy);
 } gemini_events_t;
 
 esp_err_t gemini_init(const gemini_events_t *events);
 // Bloque jusqu'à la session prête. Lit la clé en NVS : pile en RAM interne obligatoire.
 bool gemini_open(void);
 void gemini_close(void);
+// Vrai si la session ouverte, au repos, n'utilise plus la voix choisie.
+bool gemini_voice_stale(void);
 bool gemini_ready(void);
 bool gemini_is_open(void);
 

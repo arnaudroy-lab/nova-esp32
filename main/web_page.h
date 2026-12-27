@@ -46,7 +46,7 @@
     "#list button,#nets button{width:auto;padding:6px 12px;font-size:13px}#stop{margin-bottom:10px}" \
     ".row{display:grid;grid-template-columns:1fr 1fr;gap:10px}" \
     "#voice[data-on=\"0\"]{color:#eaf2ff;background:#3a2433;border:1px solid #6b3446}" \
-    "nav{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;" \
+    "nav{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:repeat(5,1fr);gap:4px;" \
     "padding:6px;margin-bottom:16px;background:#0e1a33f2;border:1px solid #ffffff17;border-radius:16px}" \
     "nav button{display:flex;flex-direction:column;align-items:center;padding:8px 2px;font-size:12px;" \
     "color:#9db0d0;background:transparent}nav button span{font-size:20px}" \
@@ -75,6 +75,7 @@
     TAB_BUTTON("home", "💬", "Nova") \
     TAB_BUTTON("alarms", "⏰", "Rappels") \
     TAB_BUTTON("moods", "🎭", "Émotions") \
+    TAB_BUTTON("params", "🎚️", "Paramètres") \
     TAB_BUTTON("setup", "⚙️", "Réglages") \
     "</nav><div class=\"tab\" id=\"home\"><section><h2>Contrôles</h2><div class=\"row\">" \
     "<button type=\"button\" id=\"voice\" data-on=\"" on "\">" label "</button>" \
@@ -125,6 +126,17 @@
     "placeholder=\"Mot de passe\" aria-label=\"Mot de passe du réseau\" style=\"margin:8px 0\">" \
     "<button type=\"submit\">Ajouter pour plus tard</button></form>" \
     "<p class=\"hint\" id=\"netmsg\" role=\"status\"></p></section>" \
+    "<section><h2>Assistant Hermes</h2><form id=\"hermes\">" \
+    "<label>Adresse<input name=\"url\" maxlength=\"128\" autocomplete=\"off\" placeholder=\"nova.exemple.fr\"></label>" \
+    "<label>Clé de l'API Hermes<input name=\"key\" type=\"password\" maxlength=\"128\" " \
+    "autocomplete=\"new-password\" placeholder=\"Vide : garder la valeur\"></label>" \
+    "<label>Cloudflare Access : Client ID<input name=\"cid\" maxlength=\"64\" autocomplete=\"off\" " \
+    "placeholder=\"Vide : garder la valeur\"></label>" \
+    "<label>Cloudflare Access : Client Secret<input name=\"secret\" type=\"password\" maxlength=\"128\" " \
+    "autocomplete=\"new-password\" placeholder=\"Vide : garder la valeur\"></label>" \
+    "<button type=\"submit\">Enregistrer</button>" \
+    "<button type=\"button\" id=\"hclear\" class=\"ghost\" style=\"margin-top:10px\">Retirer Hermes</button></form>" \
+    "<p class=\"hint\" id=\"hmsg\" role=\"status\"></p></section>" \
     "<section><h2>Se connecter et clé Gemini</h2><form method=\"post\" action=\"/save\">"
 
 // Le formulaire « Oublier » suit ces morceaux : le champ caché du code s'insère entre les deux.
@@ -167,8 +179,43 @@
     "<option value=\"on\"" on ">Toujours</option><option value=\"off\"" off ">Jamais</option></select></label>" \
     "<p class=\"hint\" id=\"thememsg\" role=\"status\"></p>"
 
+#define SLIDER(name, label, min, max, step) \
+    "<label>" label " : <output></output><input type=\"range\" name=\"" name "\" min=\"" min "\" max=\"" max \
+    "\" step=\"" step "\"></label>"
+
+#define CHOICE(name, label, options) "<label>" label "<select name=\"" name "\">" options "</select></label>"
+
+#define LEVELS "<option value=\"0\">Faible</option><option value=\"1\">Normale</option><option value=\"2\">Forte</option>"
+
+// Les valeurs de la voix suivent l'ordre de la liste de prefs.c.
+#define VOICE_OPTIONS \
+    "<option value=\"0\">Kore</option><option value=\"1\">Puck</option><option value=\"2\">Charon</option>" \
+    "<option value=\"3\">Fenrir</option><option value=\"4\">Aoede</option><option value=\"5\">Leda</option>" \
+    "<option value=\"6\">Orus</option><option value=\"7\">Zephyr</option>"
+
+#define PAGE_PARAMS \
+    "<div class=\"tab\" id=\"params\"><form id=\"prefs\"><section><h2>Écoute</h2>" \
+    SLIDER("wait_s", "Délai pour commencer à parler (s)", "3", "15", "1") \
+    SLIDER("follow_s", "Délai pour répondre à Nova (s)", "3", "20", "1") \
+    SLIDER("silence_ms", "Silence qui termine la phrase (ms)", "500", "3000", "100") \
+    SLIDER("question_s", "Durée maximale d'une question (s)", "5", "30", "1") \
+    CHOICE("wake_level", "Sensibilité de « Hey Nova »", LEVELS) \
+    CHOICE("mic_level", "Sensibilité à la voix", LEVELS) \
+    "</section><section><h2>Son</h2>" \
+    SLIDER("volume", "Volume (%)", "0", "100", "5") \
+    CHOICE("voice", "Voix de Nova", VOICE_OPTIONS) \
+    SLIDER("ring_s", "Durée de la sonnerie (s)", "10", "300", "10") \
+    "</section><section><h2>Écran</h2>" \
+    SLIDER("sleep_s", "Mise en veille après (s)", "30", "1800", "30") \
+    SLIDER("bright", "Luminosité (%)", "20", "100", "5") \
+    SLIDER("dim", "Luminosité en veille (%)", "0", "50", "1") \
+    "</section><section><h2>Assistant Hermes</h2>" \
+    SLIDER("hermes_s", "Attente maximale (s)", "20", "95", "5") \
+    "<button type=\"button\" id=\"preset\" class=\"ghost\">Valeurs par défaut</button>" \
+    "<p class=\"hint\" id=\"pmsg\" role=\"status\"></p></section></form></div>"
+
 #define PAGE_SCRIPT \
-    "</section></div><script>" \
+    "</section></div>" PAGE_PARAMS "<script>" \
     "const $=i=>document.getElementById(i),code=document.querySelector('input[name=code]');" \
     "async function send(url,data,out,done){try{const r=await fetch(url,{method:'POST'," \
     "signal:AbortSignal.timeout?AbortSignal.timeout(8000):undefined," \
@@ -223,6 +270,21 @@
     "$('addnet').onsubmit=e=>{e.preventDefault();const f=e.target;" \
     "nets({op:'add',ssid:f.ssid.value,pass:f.pass.value});f.reset()};" \
     "nets({op:'list'});" \
+    "function hermes(data){send('/hermes',data,$('hmsg'),async r=>{const d=await r.json(),f=$('hermes');" \
+    "f.url.value=d.url;if(!d.erreur){f.key.value=f.cid.value=f.secret.value=''}" \
+    "$('hmsg').textContent=d.erreur||(d.pret?'Réglé : dis « demande à Hermes… ».':'Non réglé.')})}" \
+    "$('hermes').onsubmit=e=>{e.preventDefault();const f=e.target;" \
+    "hermes({op:'save',url:f.url.value.trim(),key:f.key.value.trim(),cid:f.cid.value.trim(),secret:f.secret.value.trim()})};" \
+    "$('hclear').onclick=()=>{if(confirm('Retirer Hermes et ses clés ?'))hermes({op:'clear'})};" \
+    "hermes({op:'status'});" \
+    "const pf=$('prefs'),shown=e=>{if(e.type=='range')e.parentNode.querySelector('output').textContent=e.value};" \
+    "function prefs(data){send('/prefs',data,$('pmsg'),async r=>{const d=await r.json();" \
+    "for(const e of pf.elements)if(e.name in d){e.value=d[e.name];shown(e)}" \
+    "$('pmsg').textContent=data.op=='get'?'':'Enregistré.'})}" \
+    "pf.onsubmit=e=>e.preventDefault();pf.oninput=e=>shown(e.target);" \
+    "pf.onchange=e=>prefs({op:'set',name:e.target.name,value:e.target.value});" \
+    "$('preset').onclick=()=>{if(confirm('Revenir aux valeurs par défaut ?'))prefs({op:'reset'})};" \
+    "prefs({op:'get'});" \
     "const nav=document.querySelector('nav');" \
     "function open(id){for(const b of nav.children){const on=b.dataset.t==id;b.setAttribute('aria-selected',on);" \
     "$(b.dataset.t).classList.toggle('on',on)}}" \

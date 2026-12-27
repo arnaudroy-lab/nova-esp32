@@ -29,6 +29,8 @@ static bool s_done;
 static volatile uint32_t s_generation;
 static int64_t s_last_push_us;
 static void (*s_on_done)(void);
+// Non nul pendant une attente annoncée.
+static void (*s_on_quiet)(void);
 
 static uint8_t speech_level(const int16_t *samples, int count)
 {
@@ -88,6 +90,18 @@ void playback_finish(void)
     xSemaphoreGive(s_lock);
 }
 
+void playback_hold(void (*on_quiet)(void))
+{
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_on_quiet = on_quiet;
+    xSemaphoreGive(s_lock);
+}
+
+void playback_resume(void)
+{
+    playback_hold(NULL);
+}
+
 void playback_abort(void)
 {
     // Appelé depuis la tâche d'affichage : on vide seulement, la tâche de lecture coupe le son.
@@ -98,6 +112,7 @@ void playback_abort(void)
     s_count = 0;
     s_playing = false;
     s_done = false;
+    s_on_quiet = NULL;
     xSemaphoreGive(s_lock);
     face_set_speech_level(0);
 }
@@ -109,6 +124,7 @@ static void playback_task(void *arg)
     while (true) {
         int got = 0;
         bool finished = false;
+        void (*quiet)(void) = NULL;
 
         xSemaphoreTake(s_lock, portMAX_DELAY);
         const bool playing = s_playing;
@@ -118,7 +134,12 @@ static void playback_task(void *arg)
                 s_head = (s_head + 1) % PLAY_SAMPLES;
                 s_count--;
             }
-            if (got == 0 && (s_done || esp_timer_get_time() - s_last_push_us > STALL_US)) {
+            if (got == 0 && s_on_quiet != NULL) {
+                // L'annonce est dite : on rend le haut-parleur, la suite arrivera plus tard.
+                s_playing = false;
+                s_done = false;
+                quiet = s_on_quiet;
+            } else if (got == 0 && (s_done || esp_timer_get_time() - s_last_push_us > STALL_US)) {
                 s_playing = false;
                 s_done = false;
                 finished = true;
@@ -144,7 +165,11 @@ static void playback_task(void *arg)
             audio_write(samples, got);
             continue;
         }
-        if (finished) {
+        if (quiet != NULL) {
+            audio_set_output(false);
+            face_set_speech_level(0);
+            quiet();
+        } else if (finished) {
             audio_set_output(false);
             face_set_speech_level(0);
             s_on_done();

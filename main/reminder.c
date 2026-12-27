@@ -21,8 +21,6 @@
 static const char *TAG = "reminder";
 
 #define RING_PERIOD_US 2000000
-// Une sonnerie que personne n'entend ne doit pas durer indéfiniment.
-#define RING_MAX_US 60000000
 // La sonnerie doit s'entendre même si Nova est réglée très bas.
 #define RING_MIN_VOLUME 60
 // Le carillon se termine avant que Nova dise le rappel.
@@ -286,7 +284,8 @@ static void reminder_task(void *arg)
             }
             ESP_LOGI(TAG, "sonnerie");
         }
-        if (now - ring_started_us > RING_MAX_US) {
+        // Une sonnerie que personne n'entend ne doit pas durer indéfiniment.
+        if (now - ring_started_us > settings_prefs()->ring_s * 1000000LL) {
             end_ringing();
             continue;
         }
@@ -305,13 +304,13 @@ static void reminder_task(void *arg)
                 face_note_activity();
                 lvgl_port_unlock();
             }
-            board_set_backlight(80);
+            board_set_backlight((uint8_t)settings_prefs()->bright);
             sound_play_ring();
         }
     }
 }
 
-esp_err_t reminder_start(void)
+esp_err_t reminder_init(void)
 {
     s_lock = xSemaphoreCreateMutex();
     if (s_lock == NULL) {
@@ -324,6 +323,11 @@ esp_err_t reminder_start(void)
     if (settings_load_city(s_city, sizeof(s_city)) != ESP_OK) {
         s_city[0] = '\0';
     }
+    return ESP_OK;
+}
+
+esp_err_t reminder_start(void)
+{
     // La pile reste en RAM interne : cette tâche écrit en NVS.
     return xTaskCreate(reminder_task, "reminder", 6144, NULL, 3, NULL) == pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
 }

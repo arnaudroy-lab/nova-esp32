@@ -11,6 +11,7 @@
 #include "freertos/task.h"
 #include "gestures.h"
 #include "imu.h"
+#include "settings.h"
 #include "sound.h"
 
 static const char *TAG = "presence";
@@ -69,7 +70,7 @@ static void react(face_state_t state, int duration_ms)
     if (done) {
         s_mood_until_us = 0;
         s_asleep = false;
-        board_set_backlight(80);
+        board_set_backlight((uint8_t)settings_prefs()->bright);
     }
 }
 
@@ -218,11 +219,11 @@ static void presence_task(void *arg)
         if (asked && !busy) {
             sound_play(FACE_SLEEPY);
         }
-        if (!busy && (asked || (!s_asleep && (now - last) > 90000000 && (state == FACE_IDLE || state == FACE_HAPPY)))) {
+        if (!busy && (asked || (!s_asleep && (now - last) > settings_prefs()->sleep_s * 1000000LL && (state == FACE_IDLE || state == FACE_HAPPY)))) {
             s_mood_until_us = 0;
             s_asleep = true;
             set_face(FACE_SLEEPY);
-            board_set_backlight(16);
+            board_set_backlight((uint8_t)settings_prefs()->dim);
             ESP_LOGI(TAG, "veille");
         }
 
@@ -233,7 +234,7 @@ static void presence_task(void *arg)
             if (state == FACE_SLEEPY) {
                 react(FACE_YAWN, 1400);
             }
-            board_set_backlight(80);
+            board_set_backlight((uint8_t)settings_prefs()->bright);
             ESP_LOGI(TAG, "réveil");
         }
 
@@ -246,8 +247,14 @@ void presence_show_mood(face_state_t state)
     s_mood = state;
     s_mood_until_us = esp_timer_get_time() + 4500000;
     s_asleep = false;
-    board_set_backlight(80);
+    board_set_backlight((uint8_t)settings_prefs()->bright);
     set_face(state);
+}
+
+void presence_apply_brightness(void)
+{
+    const prefs_t *prefs = settings_prefs();
+    board_set_backlight((uint8_t)(s_asleep ? prefs->dim : prefs->bright));
 }
 
 void presence_sleep(void)

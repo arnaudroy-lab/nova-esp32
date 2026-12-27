@@ -31,7 +31,7 @@ Pour changer seulement la clé, laisser le réseau sur « Garder le réseau actu
 
 ## Page web
 
-Une fois la carte sur le réseau de la maison, la même page reste accessible à son adresse IP. Elle est rangée en quatre onglets : Nova (contrôles et discussion), Rappels, Émotions et Réglages. Glisser sur l'écran pour régler le volume affiche l'adresse et le code demandé par la page. Ce code change à chaque démarrage, sauf si un mot de passe est défini sous « Accès » dans les Réglages (8 à 32 caractères, sans accents) ; il n'est alors plus affiché. En cas d'oubli, démarrer la carte hors de portée du Wi-Fi : la page du réseau « Nova » ne le demande pas et permet d'en changer. La page est en HTTP : quelqu'un d'autre sur le réseau de la maison pourrait intercepter ce qui y est saisi.
+Une fois la carte sur le réseau de la maison, la même page reste accessible à son adresse IP. Elle est rangée en cinq onglets : Nova (contrôles et discussion), Rappels, Émotions, Paramètres et Réglages. Glisser sur l'écran pour régler le volume affiche l'adresse et le code demandé par la page. Ce code change à chaque démarrage, sauf si un mot de passe est défini sous « Accès » dans les Réglages (8 à 32 caractères, sans accents) ; il n'est alors plus affiché. En cas d'oubli, démarrer la carte hors de portée du Wi-Fi : la page du réseau « Nova » ne le demande pas et permet d'en changer. La page est en HTTP : quelqu'un d'autre sur le réseau de la maison pourrait intercepter ce qui y est saisi.
 
 L'onglet Émotions a douze boutons qui déclenchent chacun une expression pendant quelques secondes. Ils sont refusés pendant une conversation.
 
@@ -76,6 +76,20 @@ La détection de « Hey Nova » se fait sur la carte. Le son n'est envoyé à Go
 Gemini peut demander une expression : joie, tristesse, surprise, colère, sommeil, confusion. Le regard suit l'inclinaison de la carte. Après environ une minute et demie sans toucher l'écran, le visage ferme les yeux, des « z » montent et la lumière baisse. Un toucher ou un mouvement le réveille avec un bâillement ; « Hey Nova » le fait écouter aussitôt. Les réactions aux gestes sont ignorées pendant une conversation.
 
 L'heure et les phrases échangées ne sont pas affichées. L'heure reste tenue par l'horloge de la carte, puis par le réseau, et Gemini la donne à la demande. Une batterie presque vide est signalée à l'écran.
+
+## Assistant Hermes
+
+Nova peut transmettre une demande à un agent [Hermes](https://hermes-agent.nousresearch.com/docs) : « Hey Nova, demande à Hermes ce que j'ai à faire ». Nova dit « Je regarde », l'écran l'affiche, puis elle dit la réponse. Une demande à la fois, sans mémoire d'une demande à l'autre, avec au plus 75 secondes d'attente.
+
+Côté ordinateur, dans `~/.hermes/.env` : `API_SERVER_ENABLED=true` et `API_SERVER_KEY` (au moins 16 caractères), puis redémarrer la passerelle. La carte n'accepte qu'une adresse en `https`, par exemple un tunnel Cloudflare protégé par Access avec un jeton de service.
+
+Cette API donne la main sur l'agent : avant de l'exposer, lui retirer le terminal et les fichiers (`hermes tools disable --platform api_server terminal file code_execution browser delegation cronjob`).
+
+Dans l'onglet Réglages, bloc « Assistant Hermes » : adresse, clé et, avec Access, Client ID et Client Secret. Les secrets restent sur la carte, sans chiffrement, et la page ne les réaffiche pas ; ils transitent en HTTP sur le réseau de la maison au moment de la saisie. Changer d'adresse oblige à les resaisir. La demande et la réponse passent par Google (Gemini).
+
+## Paramètres
+
+L'onglet Paramètres règle l'écoute (délais, silence de fin de phrase, durée d'une question, sensibilité de « Hey Nova » et à la voix), le son (volume, voix de Nova, durée de la sonnerie), l'écran (veille, luminosité) et l'attente maximale de Hermes. Chaque changement est enregistré aussitôt ; « Valeurs par défaut » les rétablit, sauf le volume.
 
 ## Thème de fête
 
@@ -161,4 +175,6 @@ cc -Imain test/test_sound.c main/sound.c -lm -o /tmp/test_sound && /tmp/test_sou
 cc -Imain test/test_wifi_list.c main/wifi_list.c -o /tmp/test_wifi_list && /tmp/test_wifi_list
 cc -Imain test/test_version.c main/version.c -o /tmp/test_version && /tmp/test_version
 cc -Imain test/test_festive.c main/festive.c -o /tmp/test_festive && /tmp/test_festive
+cc -Imain test/test_prefs.c main/prefs.c -o /tmp/test_prefs && /tmp/test_prefs
+cc -Imain -I$IDF_PATH/components/json/cJSON test/test_hermes_proto.c main/hermes_proto.c $IDF_PATH/components/json/cJSON/cJSON.c -o /tmp/test_hermes && /tmp/test_hermes
 ```

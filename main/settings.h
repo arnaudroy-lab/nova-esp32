@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "esp_err.h"
+#include "prefs.h"
 #include "wifi_list.h"
 
 #define SETTINGS_SSID_MAX 32
@@ -12,6 +13,14 @@
 #define SETTINGS_KEY_MAX 256
 #define SETTINGS_ACCESS_MIN 8
 #define SETTINGS_ACCESS_MAX 32
+
+// Liaison avec Hermes : adresse, clé de son API et jeton Cloudflare Access.
+typedef struct {
+    char url[129];
+    char key[129];
+    char client_id[65];
+    char secret[129];
+} settings_hermes_t;
 
 esp_err_t settings_init(void);
 // Liste des réseaux connus ; vide si aucun.
@@ -37,3 +46,10 @@ esp_err_t settings_save_city(const char *city);
 // Choix du thème de fête (festive_mode_t).
 uint8_t settings_load_theme(uint8_t fallback);
 esp_err_t settings_save_theme(uint8_t mode);
+// Champs vides si rien n'est enregistré.
+void settings_load_hermes(settings_hermes_t *out);
+esp_err_t settings_save_hermes(const settings_hermes_t *config);
+// Paramètres réglables ; lus en mémoire, donc utilisables depuis toute tâche.
+const prefs_t *settings_prefs(void);
+// Écrit en flash : pile en RAM interne obligatoire.
+esp_err_t settings_save_prefs(const prefs_t *prefs);

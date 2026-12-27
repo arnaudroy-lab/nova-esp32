@@ -8,6 +8,7 @@
 #include "nvs_flash.h"
 
 static const char *TAG = "settings";
+static prefs_t s_prefs;
 static const char *NS = "novadot";
 // Nom sous lequel les versions précédentes rangeaient les réglages.
 static const char *OLD_NS = "grokdot";
@@ -98,6 +99,23 @@ static void drop_grok_settings(void)
     nvs_close(handle);
 }
 
+static void load_prefs(void)
+{
+    prefs_defaults(&s_prefs);
+    nvs_handle_t handle;
+    if (nvs_open(NS, NVS_READONLY, &handle) != ESP_OK) {
+        return;
+    }
+    // Un bloc plus court, d'une version précédente, garde les valeurs par défaut des champs ajoutés.
+    prefs_t stored = s_prefs;
+    size_t len = sizeof(stored);
+    if (nvs_get_blob(handle, "prefs", &stored, &len) == ESP_OK) {
+        prefs_sanitize(&stored);
+        s_prefs = stored;
+    }
+    nvs_close(handle);
+}
+
 esp_err_t settings_init(void)
 {
     esp_err_t err = nvs_flash_init();
@@ -108,6 +126,7 @@ esp_err_t settings_init(void)
     if (err == ESP_OK) {
         migrate_settings();
         drop_grok_settings();
+        load_prefs();
     }
     return err;
 }
@@ -366,5 +385,77 @@ esp_err_t settings_save_theme(uint8_t mode)
         err = nvs_commit(handle);
     }
     nvs_close(handle);
+    return err;
+}
+
+void settings_load_hermes(settings_hermes_t *out)
+{
+    memset(out, 0, sizeof(*out));
+    if (!read_str("hurl", out->url, sizeof(out->url))) {
+        out->url[0] = '\0';
+    }
+    if (!read_str("hkey", out->key, sizeof(out->key))) {
+        out->key[0] = '\0';
+    }
+    if (!read_str("hcid", out->client_id, sizeof(out->client_id))) {
+        out->client_id[0] = '\0';
+    }
+    if (!read_str("hsec", out->secret, sizeof(out->secret))) {
+        out->secret[0] = '\0';
+    }
+}
+
+esp_err_t settings_save_hermes(const settings_hermes_t *config)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    const struct {
+        const char *key;
+        const char *value;
+    } entries[] = {
+        { "hurl", config->url },
+        { "hkey", config->key },
+        { "hcid", config->client_id },
+        { "hsec", config->secret },
+    };
+    for (size_t i = 0; i < sizeof(entries) / sizeof(entries[0]) && err == ESP_OK; i++) {
+        if (entries[i].value[0] != '\0') {
+            err = nvs_set_str(handle, entries[i].key, entries[i].value);
+        } else {
+            // Un secret retiré ne doit pas rester lisible dans la flash.
+            err = nvs_erase_key(handle, entries[i].key);
+            err = err == ESP_ERR_NVS_NOT_FOUND ? ESP_OK : err;
+        }
+    }
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    return err;
+}
+
+const prefs_t *settings_prefs(void)
+{
+    return &s_prefs;
+}
+
+esp_err_t settings_save_prefs(const prefs_t *prefs)
+{
+    nvs_handle_t handle;
+    esp_err_t err = nvs_open(NS, NVS_READWRITE, &handle);
+    if (err != ESP_OK) {
+        return err;
+    }
+    err = nvs_set_blob(handle, "prefs", prefs, sizeof(*prefs));
+    if (err == ESP_OK) {
+        err = nvs_commit(handle);
+    }
+    nvs_close(handle);
+    if (err == ESP_OK) {
+        s_prefs = *prefs;
+    }
     return err;
 }

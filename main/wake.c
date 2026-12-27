@@ -14,6 +14,7 @@
 #include "freertos/task.h"
 #include "esp_wn_models.h"
 #include "model_path.h"
+#include "settings.h"
 
 static const char *TAG = "wake";
 
@@ -35,7 +36,6 @@ static uint32_t s_phase;
 // Compromis trouvé sur la carte : « Hey Nova » était souvent manqué au seuil du modèle (environ
 // 0,62) et presque jamais reconnu à 0,56. À 0,50, des réveils involontaires survenaient dans le
 // bruit, et chacun envoie du son à Google.
-#define WAKE_THRESHOLD 0.52f
 // Toutes les 5 s, pour savoir si la voix arrive assez fort au détecteur.
 #define LEVEL_LOG_SAMPLES (16000 * 5)
 
@@ -67,6 +67,23 @@ static void log_level(const int16_t *samples, int count)
     }
 }
 
+// La sensibilité peut être changée depuis la page pendant que le détecteur tourne.
+static void apply_sensitivity(void)
+{
+    static int applied = -1;
+    const int level = settings_prefs()->wake_level;
+    if (level == applied) {
+        return;
+    }
+    applied = level;
+    const float threshold = prefs_wake_threshold(level);
+    if (s_afe->set_wakenet_threshold(s_afe_data, 1, threshold) != 1) {
+        ESP_LOGW(TAG, "seuil de réveil refusé");
+    } else {
+        ESP_LOGI(TAG, "seuil de réveil %.2f", (double)threshold);
+    }
+}
+
 static void push_16k(int16_t sample)
 {
     if (s_feed == NULL || s_feed_chunk <= 0) {
@@ -75,6 +92,7 @@ static void push_16k(int16_t sample)
     s_feed[s_feed_fill++] = sample;
     if (s_feed_fill >= s_feed_chunk) {
         log_level(s_feed, s_feed_fill);
+        apply_sensitivity();
         s_afe->feed(s_afe_data, s_feed);
         s_feed_fill = 0;
     }
@@ -136,11 +154,7 @@ esp_err_t wake_start(void)
         return ESP_FAIL;
     }
 
-    if (s_afe->set_wakenet_threshold(s_afe_data, 1, WAKE_THRESHOLD) != 1) {
-        ESP_LOGW(TAG, "seuil de réveil refusé");
-    } else {
-        ESP_LOGI(TAG, "seuil de réveil %.2f", (double)WAKE_THRESHOLD);
-    }
+    apply_sensitivity();
 
     s_feed_chunk = s_afe->get_feed_chunksize(s_afe_data);
     const int channels = s_afe->get_feed_channel_num(s_afe_data);

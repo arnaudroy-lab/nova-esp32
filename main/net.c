@@ -1,4 +1,5 @@
 #include "net.h"
+#include "audio.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,7 @@
 #include "cJSON.h"
 #include "esp_wifi.h"
 #include "face.h"
+#include "hermes.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/event_groups.h"
 #include "freertos/semphr.h"
@@ -600,6 +602,111 @@ static esp_err_t release_post(httpd_req_t *req)
     return err;
 }
 
+// Réglage de l'assistant Hermes. La clé et le jeton entrent, mais ne ressortent jamais.
+static esp_err_t hermes_post(httpd_req_t *req)
+{
+    char body[1700];
+    if (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body)) {
+        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "code");
+    }
+    char op[8];
+    form_value(body, "op", op, sizeof(op));
+    const char *error = "";
+    if (strcmp(op, "clear") == 0) {
+        if (hermes_clear() != ESP_OK) {
+            error = "Effacement impossible.";
+        }
+    } else if (strcmp(op, "save") == 0) {
+        // Une place de plus que le maximum : une saisie trop longue est refusée au lieu d'être tronquée.
+        char url[HERMES_URL_MAX + 2];
+        char key[HERMES_KEY_MAX + 2];
+        char client_id[HERMES_CLIENT_ID_MAX + 2];
+        char secret[HERMES_SECRET_MAX + 2];
+        form_value(body, "url", url, sizeof(url));
+        form_value(body, "key", key, sizeof(key));
+        form_value(body, "cid", client_id, sizeof(client_id));
+        form_value(body, "secret", secret, sizeof(secret));
+        const esp_err_t err = hermes_save(url, key, client_id, secret);
+        if (err == ESP_ERR_INVALID_ARG) {
+            error = "Refusé : adresse en https sans chemin, valeurs sans espace. Nouvelle adresse : resaisis la clé.";
+        } else if (err != ESP_OK) {
+            error = "Enregistrement impossible.";
+        }
+    }
+    char url[HERMES_URL_MAX + 1];
+    hermes_url(url, sizeof(url));
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "url", url);
+    cJSON_AddBoolToObject(root, "pret", hermes_configured());
+    cJSON_AddStringToObject(root, "erreur", error);
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (json == NULL) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "mémoire");
+    }
+    httpd_resp_set_type(req, "application/json");
+    const esp_err_t err = httpd_resp_sendstr(req, json);
+    free(json);
+    return err;
+}
+
+// Onglet Paramètres : lecture, changement d'une valeur ou retour aux valeurs par défaut.
+static esp_err_t prefs_post(httpd_req_t *req)
+{
+    char body[256];
+    if (read_body(req, body, sizeof(body)) != ESP_OK || !code_ok(body)) {
+        return httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "code");
+    }
+    char op[8];
+    char name[16];
+    char value[8];
+    form_value(body, "op", op, sizeof(op));
+    form_value(body, "name", name, sizeof(name));
+    form_value(body, "value", value, sizeof(value));
+    prefs_t next = *settings_prefs();
+    bool changed = false;
+    if (strcmp(op, "set") == 0) {
+        char *end = value;
+        const long number = strtol(value, &end, 10);
+        if (value[0] == '\0' || *end != '\0') {
+            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "valeur");
+        }
+        // Le volume garde son réglage à part, enregistré par la tâche voix.
+        if (strcmp(name, "volume") == 0) {
+            audio_set_volume((int)number);
+        } else if (prefs_set(&next, name, (int)number)) {
+            changed = true;
+        } else {
+            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "valeur");
+        }
+    } else if (strcmp(op, "reset") == 0) {
+        prefs_defaults(&next);
+        changed = true;
+    }
+    if (changed) {
+        if (settings_save_prefs(&next) != ESP_OK) {
+            return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "mémoire");
+        }
+        presence_apply_brightness();
+    }
+    cJSON *root = cJSON_CreateObject();
+    for (int i = 0; i < prefs_count(); i++) {
+        int number;
+        const char *key = prefs_item(settings_prefs(), i, &number);
+        cJSON_AddNumberToObject(root, key, number);
+    }
+    cJSON_AddNumberToObject(root, "volume", audio_get_volume());
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (json == NULL) {
+        return httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "mémoire");
+    }
+    httpd_resp_set_type(req, "application/json");
+    const esp_err_t err = httpd_resp_sendstr(req, json);
+    free(json);
+    return err;
+}
+
 // Le code arrive dans un en-tête, le corps étant le fichier. L'en-tête est exigé même sans code :
 // un autre site ne peut pas l'ajouter à une requête vers la carte.
 static esp_err_t update_post(httpd_req_t *req)
@@ -697,7 +804,7 @@ static void start_httpd(void)
     // La page reste ouverte en permanence : on épargne la RAM interne, rare après le Wi-Fi.
     config.stack_size = 8192;
     config.max_open_sockets = 3;
-    config.max_uri_handlers = 13;
+    config.max_uri_handlers = 14;
     if (httpd_start(&s_httpd, &config) != ESP_OK) {
         ESP_LOGE(TAG, "serveur de réglage indisponible");
         s_httpd = NULL;
@@ -725,6 +832,10 @@ static void start_httpd(void)
     httpd_register_uri_handler(s_httpd, &update);
     const httpd_uri_t release = { .uri = "/release", .method = HTTP_POST, .handler = release_post };
     httpd_register_uri_handler(s_httpd, &release);
+    const httpd_uri_t hermes = { .uri = "/hermes", .method = HTTP_POST, .handler = hermes_post };
+    httpd_register_uri_handler(s_httpd, &hermes);
+    const httpd_uri_t prefs = { .uri = "/prefs", .method = HTTP_POST, .handler = prefs_post };
+    httpd_register_uri_handler(s_httpd, &prefs);
     httpd_register_uri_handler(s_httpd, &save);
     httpd_register_uri_handler(s_httpd, &forget);
     httpd_register_err_handler(s_httpd, HTTPD_405_METHOD_NOT_ALLOWED, go_home);

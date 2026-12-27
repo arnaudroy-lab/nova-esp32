@@ -3,6 +3,7 @@
 #include "board_config.h"
 #include "clock.h"
 #include "face.h"
+#include "hermes.h"
 #include "net.h"
 #include "presence.h"
 #include "release.h"
@@ -176,6 +177,8 @@ void app_main(void)
     // Lancée tôt : la surveillance doit tourner même si la suite du démarrage se bloque.
     update_start();
     theme_init();
+    // Lit ses réglages ici : la tâche Gemini, en PSRAM, n'a pas le droit de lire la flash.
+    hermes_init();
     ESP_ERROR_CHECK(board_init());
 
     if (!lvgl_port_lock(0)) {
@@ -191,6 +194,7 @@ void app_main(void)
     // L'heure doit être prête avant la première question vocale.
     ESP_ERROR_CHECK(clock_start());
     // Le Wi-Fi démarre avant le détecteur de réveil, qui réserve beaucoup de RAM interne.
+    ESP_ERROR_CHECK(reminder_init());
     ESP_ERROR_CHECK(net_start());
     net_wait_initial();
     // Les tâches voix démarrent avant le détecteur, qui réserve beaucoup de RAM interne.

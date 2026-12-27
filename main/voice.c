@@ -153,6 +153,25 @@ static void on_mood(face_state_t mood)
     s_reply_face = mood;
 }
 
+// La recherche chez Hermes peut durer une minute : l'écran dit pourquoi Nova patiente.
+static void assistant_quiet(void)
+{
+    if (gemini_reply_pending()) {
+        show_face(FACE_THINKING);
+    }
+}
+
+static void on_assistant(bool busy)
+{
+    // « Je regarde » finit d'être dit, puis le visage repasse en réflexion.
+    if (busy) {
+        playback_hold(assistant_quiet);
+    } else {
+        playback_resume();
+    }
+    show_banner(busy ? "Hermes" : NULL, busy ? "Je regarde..." : NULL);
+}
+
 static void on_failed(void)
 {
     if (playback_active()) {
@@ -231,7 +250,7 @@ static int chunk_level(const int16_t *samples, int count)
 static int speech_threshold(int noise)
 {
     const int threshold = noise * 2 + 150;
-    return threshold > SPEECH_MIN_THRESHOLD ? threshold : SPEECH_MIN_THRESHOLD;
+    return prefs_mic_scale(threshold > SPEECH_MIN_THRESHOLD ? threshold : SPEECH_MIN_THRESHOLD, settings_prefs()->mic_level);
 }
 
 // Le bruit de la pièce reste souvent au-dessus d'un seuil fixé sur les instants calmes, et la phrase
@@ -458,7 +477,7 @@ static void capture_task(void *arg)
                     loud_chunks = level > end_threshold(noise, voice_level) ? loud_chunks + 1 : 0;
                     bool speaking = loud_chunks >= 3;
                     if (follow && !heard_speech) {
-                        if (speaking && level > FOLLOW_MIN_LEVEL) {
+                        if (speaking && level > prefs_mic_scale(FOLLOW_MIN_LEVEL, settings_prefs()->mic_level)) {
                             speech_chunks = now - last_loud_us > FOLLOW_GAP_US ? 1 : speech_chunks + 1;
                             last_loud_us = now;
                         }
@@ -488,14 +507,15 @@ static void capture_task(void *arg)
                 const int64_t age = now - turn_started_us;
                 // Après Hey Nova, on laisse le temps de parler, puis un silence termine la phrase.
                 // Pour une réponse, le silence d'attente est un peu plus long.
-                const int64_t wait_us = follow ? 8000000 : 6000000;
+                const prefs_t *prefs = settings_prefs();
+                const int64_t wait_us = (follow ? prefs->follow_s : prefs->wait_s) * 1000000LL;
                 const bool was_talking = (xEventGroupGetBits(s_events) & TALK_BIT) != 0;
-                if (heard_speech && age > 700000 && (now - last_voice_us) > 900000) {
+                if (heard_speech && age > 700000 && (now - last_voice_us) > prefs->silence_ms * 1000LL) {
                     xEventGroupClearBits(s_events, TALK_BIT);
                 } else if (!heard_speech && age > wait_us) {
                     xEventGroupSetBits(s_events, DROP_BIT);
                     xEventGroupClearBits(s_events, TALK_BIT);
-                } else if (age > 15000000) {
+                } else if (age > prefs->question_s * 1000000LL) {
                     xEventGroupClearBits(s_events, TALK_BIT);
                 }
                 // Une ligne par question, pour régler la détection sur des mesures.
@@ -594,7 +614,8 @@ static void link_task(void *arg)
             refresh = 15;
         }
         refresh--;
-        if (gemini_is_open() && (!s_can_talk || !net_is_online())) {
+        // Une voix changée ne prend effet qu'à l'ouverture d'une session.
+        if (gemini_is_open() && (!s_can_talk || !net_is_online() || (gemini_voice_stale() && !playback_active()))) {
             gemini_close();
         }
         // La session s'ouvre dès le début de l'écoute, pendant que le micro enregistre déjà.
@@ -664,6 +685,7 @@ esp_err_t voice_start(void)
         .turn_complete = on_turn_complete,
         .mood = on_mood,
         .failed = on_failed,
+        .assistant = on_assistant,
     };
     s_events = xEventGroupCreate();
     s_mic = heap_caps_malloc(MIC_SAMPLES * sizeof(int16_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
